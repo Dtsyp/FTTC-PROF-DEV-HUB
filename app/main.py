@@ -6,7 +6,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
-from sqlalchemy import create_engine
+from sqlalchemy import URL, create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -24,16 +24,30 @@ class Health(BaseModel):
     status: Literal["ok"]
 
 
-def create_app(*, local_login: bool = False) -> FastAPI:
-    engine = create_engine(database_url("fttc_app"), hide_parameters=True) if local_login else None
+def create_app(*, local_login: bool = False, demo_url: URL | None = None,
+               public_origin: str | None = None) -> FastAPI:
+    url = database_url("fttc_app") if local_login else demo_url
+    engine = create_engine(url, hide_parameters=True, pool_pre_ping=True) if url else None
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        if demo_url is not None:
+            with engine.connect() as conn:
+                identity = conn.execute(text("""
+                    SELECT current_user, current_database(), current_setting('server_version_num')::int / 10000,
+                           has_database_privilege(current_database(), 'CREATE'),
+                           pg_has_role(current_user, 'fttc_migrator', 'MEMBER'),
+                           has_schema_privilege('hub', 'CREATE')
+                    FROM hub.profiles LIMIT 1
+                """)).one_or_none()
+                if identity != ("fttc_app", "fttc_demo", 17, False, False, False):
+                    raise RuntimeError("Check demo DB role, migrations and initial data")
         yield
         if engine is not None:
             engine.dispose()
 
     api = FastAPI(title="FTTC PROF DEV HUB", lifespan=lifespan)
+    api.state.public_origin = public_origin
     if local_login:
         api.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 

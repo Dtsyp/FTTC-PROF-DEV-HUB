@@ -40,8 +40,9 @@ def cookie_hash(request: Request) -> bytes | None:
 
 def require_local_action(request: Request, action: str) -> None:
     origin = request.headers.get("origin")
+    expected_origin = request.app.state.public_origin or str(request.base_url).rstrip("/")
     if (request.headers.get("X-FTTC-Action") != action
-            or (origin is not None and origin != str(request.base_url).rstrip("/"))):
+            or (origin is not None and origin != expected_origin)):
         raise HTTPException(403, "Изменяющий запрос отклонён")
 
 
@@ -95,7 +96,7 @@ def auth_router(engine: Engine | None) -> APIRouter:
             """), {"previous": cookie_hash(request)})
         response = Response(status_code=204)
         response.set_cookie(COOKIE, token, max_age=int(LIFETIME.total_seconds()),
-                            httponly=True, samesite="strict", path="/api")
+                            httponly=True, secure=bool(request.app.state.public_origin), samesite="strict", path="/api")
         return response
 
     @router.post("/auth/logout", status_code=204)
@@ -105,7 +106,7 @@ def auth_router(engine: Engine | None) -> APIRouter:
             conn.execute(text("DELETE FROM hub.sessions WHERE token_hash = :digest"),
                          {"digest": cookie_hash(request)})
         response = Response(status_code=204)
-        response.delete_cookie(COOKIE, httponly=True, samesite="strict", path="/api")
+        response.delete_cookie(COOKIE, httponly=True, secure=bool(request.app.state.public_origin), samesite="strict", path="/api")
         return response
 
     return router

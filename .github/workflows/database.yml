@@ -1,6 +1,7 @@
 name: PostgreSQL migrations
 
 on:
+  workflow_call:
   pull_request:
     branches: [main]
 
@@ -62,6 +63,8 @@ jobs:
         run: python -m unittest discover -s tests/participations -v
       - name: Verify meeting history, assignment transfers and plan comparison in Chromium
         run: python -m unittest discover -s tests/meetings -v
+      - name: Check demo access, preparation and release controls
+        run: python -m unittest discover -s tests/demo -v
       - name: Connect as the app and apply the next revision
         run: |
           docker compose exec -T db sh -ec 'PGPASSWORD="$FTTC_APP_PASSWORD" psql -X -h 127.0.0.1 -U fttc_app -d "$POSTGRES_DB" -c "SELECT current_database(), current_user"'
