@@ -241,6 +241,8 @@ python -m app local-login.example.toml
 
 ## Дизайн
 
+Новые экраны кабинета разрабатываем на **React + TypeScript + Ant Design**. Каталоги станут первым модулем, затем поэтапно перенесём действующие экраны. [ADR-0005. Стек фронтенда и перенос кабинета](docs/adr/0005-frontend-stack.md)
+
 Макеты каталогов и модерации лежат в [Figma](https://www.figma.com/design/ZYipM6JfUBgHkcW3BOldMq). Правки обсуждаем комментариями прямо на нужном экране.
 
 - **Преподаватель** видит только опубликованные карточки. Он ищет возможности по названию, фильтрует их по типу, треку и датам, открывает карточку со всеми полями и сроками и отмечает «Интересно» или «Запланировать». Экраны: [каталог](https://www.figma.com/design/ZYipM6JfUBgHkcW3BOldMq?node-id=3-2) · [внутренняя карточка](https://www.figma.com/design/ZYipM6JfUBgHkcW3BOldMq?node-id=3-175) · [внешнее мероприятие](https://www.figma.com/design/ZYipM6JfUBgHkcW3BOldMq?node-id=4-60).
