@@ -37,6 +37,57 @@ python3.13 -m venv .venv
 
 Команда запуска читает [local.example.toml](local.example.toml) с адресом `127.0.0.1:8000`. Если порт занят, скопируйте файл в `local.toml`, измените `port` и передайте путь последним аргументом команды запуска (`-m app local.toml`). Откройте страницу на выбранном порту.
 
+### Локальная PostgreSQL и миграции
+
+Понадобятся Docker с Compose v2 (команда `docker compose up --wait`), свободный порт 55432 и виртуальное окружение из раздела выше. Выполняйте команды из корня репозитория. В новом терминале активируйте окружение и один раз скопируйте настройки:
+
+| Терминал | Активация | Первичная настройка |
+| --- | --- | --- |
+| PowerShell | `.\.venv\Scripts\Activate.ps1` | `Copy-Item .env.example .env` |
+| Bash / zsh | `source .venv/bin/activate` | `cp .env.example .env` |
+
+`compose.yaml` запускает PostgreSQL 17.12 на `127.0.0.1`. На новом томе образ создаёт пустую БД и выполняет [инициализацию ролей](db/init.sql). Пример содержит синтетические пароли для локальной разработки. Настройки берутся из `.env`, переменные окружения имеют приоритет. Если порт занят, поменяйте `FTTC_DB_PORT` в `.env` до запуска.
+
+```shell
+docker compose up -d --wait db
+python -m alembic upgrade head
+python -m alembic current --check-heads
+docker compose exec db psql -X -h 127.0.0.1 -U fttc_app -d fttc -W -c "SELECT current_database(), current_user"
+```
+
+Введите значение `FTTC_APP_PASSWORD` из `.env`. Для настроек примера последняя команда выводит `fttc | fttc_app`. При изменении имени БД передайте его в `-d`.
+
+| Подключение | Какие операции выполняет |
+| --- | --- |
+| `postgres` | Образ PostgreSQL создаёт БД и роли при первом старте тома. |
+| `fttc_migrator` | Alembic создаёт объекты в схеме `hub` и хранит текущую ревизию в `public.alembic_version`. |
+| `fttc_app` | Прикладной код подключается через `create_engine(database_url("fttc_app"))` из SQLAlchemy и [app.database](app/database.py). Роль получает `USAGE` на `hub` и права на отдельные объекты по мере появления модулей. |
+
+Остановка с сохранением данных — `docker compose down`. Повторите `up` и `upgrade head`, чтобы продолжить работу. Инициализация ролей выполняется только на пустом томе. Для существующего тома смена пароля требует сменить его в PostgreSQL и обновить `.env`. При ошибке начальной инициализации проверьте `docker compose logs db`. Если том содержит ценные данные, сохраните его для восстановления.
+
+**Следующая миграция модуля.** При актуальной локальной базе создайте ревизию:
+
+```shell
+python -m alembic revision -m "add module table"
+```
+
+Откройте новый файл в `migrations/versions/` и проверьте `down_revision`. В `upgrade()` создайте свою таблицу через `op.create_table(..., schema="hub")`. В той же ревизии выдайте приложению только нужные права, например `GRANT SELECT, INSERT ON hub.<таблица> TO fttc_app`. Для отдельной последовательности, где приложение вызывает `nextval`, выдайте `USAGE`. В `downgrade()` опишите обратные операции с явной схемой. Выполните `python -m alembic upgrade head` и `python -m alembic current --check-heads`, проверьте операцию модуля под `fttc_app` и включите файл ревизии в PR.
+
+**Интеграционная проверка на пустой БД.** В отдельном терминале активируйте то же окружение. Используйте отдельный проект Compose, имя базы и порт. Следующие значения изолируют тест от рабочего тома:
+
+| Терминал | Команда |
+| --- | --- |
+| PowerShell | `$env:COMPOSE_PROJECT_NAME="fttc-db-test"; $env:FTTC_DB_NAME="fttc_test"; $env:FTTC_DB_PORT="55433"` |
+| Bash / zsh | `export COMPOSE_PROJECT_NAME=fttc-db-test FTTC_DB_NAME=fttc_test FTTC_DB_PORT=55433` |
+
+```shell
+docker compose up -d --wait db
+python -m unittest discover -s tests/database -v
+docker compose down -v
+```
+
+Последняя команда удаляет том **тестового проекта**. Для нового прогона нужен пустой том. Тест применяет миграции, записывает строку от имени приложения, повторяет обновление и читает ту же строку. Также он проверяет отказ PostgreSQL с кодом `42501` при попытках изменить таблицу и удалить запись Alembic. Закройте тестовый терминал перед возвратом к рабочей БД.
+
 ### Браузерный тест из CI
 
 Оставьте приложение запущенным с настройками из примера. Во втором терминале из корня репозитория выполните команды ниже. В PowerShell вместо `.venv/bin/python` используйте `.\.venv\Scripts\python.exe`.

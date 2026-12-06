@@ -1,0 +1,65 @@
+import subprocess
+import sys
+import unittest
+
+from psycopg.errors import InsufficientPrivilege
+from sqlalchemy import create_engine, text
+from sqlalchemy.exc import ProgrammingError
+
+from app.database import database_url
+
+
+def alembic(*args: str) -> None:
+    subprocess.run([sys.executable, "-m", "alembic", *args], check=True)
+
+
+class MigrationTest(unittest.TestCase):
+    def test_empty_database_repeat_upgrade_and_privileges(self):
+        migrator = create_engine(database_url("fttc_migrator"))
+        app = create_engine(database_url("fttc_app"))
+        self.addCleanup(migrator.dispose)
+        self.addCleanup(app.dispose)
+        with migrator.connect() as conn:
+            database, role, major = conn.execute(text(
+                "SELECT current_database(), current_user, "
+                "current_setting('server_version_num')::int / 10000"
+            )).one()
+            self.assertEqual((database, role, major), ("fttc_test", "fttc_migrator", 17))
+            self.assertIsNone(conn.scalar(text("SELECT to_regnamespace('hub')")))
+            self.assertIsNone(conn.scalar(text("SELECT to_regclass('public.alembic_version')")))
+
+        alembic("upgrade", "head")
+        with migrator.begin() as conn:
+            conn.execute(text("CREATE TABLE hub.migration_probe (value text PRIMARY KEY)"))
+            conn.execute(text("GRANT INSERT, SELECT ON hub.migration_probe TO fttc_app"))
+
+        with app.begin() as conn:
+            identity = conn.execute(text("SELECT current_database(), current_user")).one()
+            self.assertEqual(identity, ("fttc_test", "fttc_app"))
+            conn.execute(
+                text("INSERT INTO hub.migration_probe VALUES (:value)"),
+                {"value": "synthetic-check-27"},
+            )
+
+        alembic("upgrade", "head")
+        alembic("current", "--check-heads")
+        with app.connect() as conn:
+            values = conn.scalars(text("SELECT value FROM hub.migration_probe")).all()
+            self.assertEqual(values, ["synthetic-check-27"])
+            privileges = conn.execute(text("""
+                SELECT has_database_privilege(current_database(), 'CREATE'),
+                       has_database_privilege(current_database(), 'TEMP'),
+                       has_schema_privilege('hub', 'CREATE'),
+                       has_schema_privilege('public', 'CREATE')
+            """)).one()
+            self.assertEqual(tuple(privileges), (False, False, False, False))
+
+        for statement in (
+            "ALTER TABLE hub.migration_probe ADD COLUMN forbidden integer",
+            "DELETE FROM public.alembic_version",
+        ):
+            with self.subTest(statement=statement):
+                with self.assertRaises(ProgrammingError) as denied, app.begin() as conn:
+                    conn.execute(text(statement))
+                self.assertIsInstance(denied.exception.orig, InsufficientPrivilege)
+                self.assertEqual(denied.exception.orig.sqlstate, "42501")
