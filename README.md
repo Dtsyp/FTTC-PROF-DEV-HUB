@@ -6,6 +6,49 @@
 
 [Архитектурная приёмка](docs/architecture/acceptance.md) · [Требования ИТМО и расхождения](docs/architecture/requirements-trace.md) · [План команды](docs/architecture/delivery.md) · [Backlog по требованиям](docs/architecture/backlog.md).
 
+## Локальный запуск
+
+Нужны Git, Python 3.13 с `venv` и `pip`, доступ к PyPI при установке и современный браузер с JavaScript. В CI используется Python 3.13.18. Для локального кабинета достаточно свободного порта 8000.
+
+```shell
+git clone https://github.com/Dtsyp/FTTC-PROF-DEV-HUB.git
+cd FTTC-PROF-DEV-HUB
+```
+
+**Windows, PowerShell**
+
+```powershell
+py -3.13 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m app
+```
+
+**Linux, WSL и macOS**
+
+```bash
+python3.13 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m app
+```
+
+Откройте [локальный кабинет](http://127.0.0.1:8000/). Страница сама запрашивает [`GET /api/health`](http://127.0.0.1:8000/api/health). При успехе видны «FastAPI доступен», HTTP 200 и полученный JSON `{"status":"ok"}`.
+
+Чтобы проверить отказ, оставьте вкладку открытой, остановите сервер через `Ctrl+C` и нажмите «Проверить ещё раз». Появится «Нет ответа от FastAPI», прежний ответ исчезнет. Страница также повторяет запрос через 10 секунд после каждой проверки и ждёт ответ до 5 секунд. Снова запустите сервер и повторите проверку в той же вкладке.
+
+Команда запуска читает [local.example.toml](local.example.toml) с адресом `127.0.0.1:8000`. Если порт занят, скопируйте файл в `local.toml`, измените `port` и передайте путь последним аргументом команды запуска (`-m app local.toml`). Откройте страницу на выбранном порту.
+
+### Браузерный тест из CI
+
+Оставьте приложение запущенным с настройками из примера. Во втором терминале из корня репозитория выполните команды ниже. В PowerShell вместо `.venv/bin/python` используйте `.\.venv\Scripts\python.exe`.
+
+```bash
+.venv/bin/python -m pip install -r tests/web/requirements.txt
+.venv/bin/python -m playwright install --only-shell chromium
+.venv/bin/python -m unittest discover -s tests/web -v
+```
+
+Для чистой Linux-системы с недостающими системными библиотеками используйте `playwright install --with-deps --only-shell chromium` через тот же интерпретатор. Тест открывает страницу в Chromium, проверяет ответ работающего FastAPI, потерю связи, повторное подключение и обработку ошибочных ответов.
+
 ## Дизайн
 
 Макеты каталогов и модерации лежат в [Figma](https://www.figma.com/design/ZYipM6JfUBgHkcW3BOldMq). Правки обсуждаем комментариями прямо на нужном экране.
@@ -22,10 +65,3 @@
    > Прочитай AGENTS.md в корне и возьми задачу #42.
 
    Если агенту недоступна Issue, вставь её текст. Для обычного поручения достаточно описать проблему своими словами.
-
-Для новой рабочей копии команды одинаковы в PowerShell, WSL, macOS и Linux:
-
-```shell
-git clone https://github.com/Dtsyp/FTTC-PROF-DEV-HUB.git
-cd FTTC-PROF-DEV-HUB
-```

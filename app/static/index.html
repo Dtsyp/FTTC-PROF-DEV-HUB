@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#163e68">
+  <title>Локальный кабинет · FTTC PROF DEV HUB</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/health.js" defer></script>
+</head>
+<body>
+  <header>FTTC <strong>PROF DEV HUB</strong></header>
+  <main>
+    <h1>Локальный кабинет</h1>
+    <section aria-labelledby="connection">
+      <h2 id="connection">Соединение с FastAPI</h2>
+      <p class="endpoint"><code>GET /api/health</code></p>
+      <div role="status" id="result" data-state="pending">
+        <p id="status">Ожидание проверки</p>
+        <code id="detail"></code>
+      </div>
+      <noscript>Для запроса к FastAPI включите JavaScript и обновите страницу.</noscript>
+      <div class="controls">
+        <button type="button" id="check" disabled>Проверить ещё раз</button>
+        <small>Автопроверка каждые 10 секунд</small>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
