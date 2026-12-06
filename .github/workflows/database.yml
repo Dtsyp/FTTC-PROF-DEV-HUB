@@ -34,6 +34,10 @@ jobs:
         run: python -m unittest discover -s tests/database -v
       - name: Verify local and pilot sessions over HTTP and Chromium
         run: python -m unittest discover -s tests/auth -v
+      - name: Verify object access over HTTP and the access contract matrix
+        run: |
+          python -m unittest discover -s tests/access -v
+          python tests/contracts/access/validate.py
       - name: Connect as the app and apply the next revision
         run: |
           docker compose exec -T db sh -ec 'PGPASSWORD="$FTTC_APP_PASSWORD" psql -X -h 127.0.0.1 -U fttc_app -d "$POSTGRES_DB" -c "SELECT current_database(), current_user"'

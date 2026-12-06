@@ -10,6 +10,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from .access import access_router
 from .auth import auth_router
 from .database import database_url
 
@@ -47,6 +48,7 @@ def create_app(*, local_login: bool = False) -> FastAPI:
         return Health(status="ok")
 
     api.include_router(auth_router(engine))
+    api.include_router(access_router(engine))
     api.mount("/", StaticFiles(directory=Path(__file__).parent / "static", html=True))
     return api
 

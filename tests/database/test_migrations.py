@@ -45,10 +45,25 @@ class MigrationTest(unittest.TestCase):
                 {"value": "synthetic-check-27"},
             )
 
+        alembic("upgrade", "0002_sessions")
+        with migrator.begin() as conn:
+            profile = conn.scalar(text("""
+                INSERT INTO hub.profiles (provider, subject, display_name, roles)
+                VALUES ('local-synthetic', 'migration-probe', 'SYN-31', '{teacher}') RETURNING id
+            """))
+        with app.begin() as conn:
+            conn.execute(text("""
+                INSERT INTO hub.sessions VALUES (:digest, :id, now() + interval '1 hour')
+            """), {"digest": bytes(32), "id": profile})
+
         alembic("upgrade", "head")
         alembic("current", "--check-heads")
         alembic("upgrade", "head")
         with app.connect() as conn:
+            self.assertEqual(conn.scalar(text("""
+                SELECT p.id FROM hub.profiles p JOIN hub.sessions s ON s.profile_id = p.id
+                WHERE s.token_hash = :digest AND p.subject = 'migration-probe'
+            """), {"digest": bytes(32)}), profile)
             values = conn.scalars(text("SELECT value FROM hub.migration_probe")).all()
             self.assertEqual(values, ["synthetic-check-27"])
             privileges = conn.execute(text("""
@@ -66,6 +81,12 @@ class MigrationTest(unittest.TestCase):
             "DELETE FROM hub.profiles",
             "INSERT INTO hub.profiles DEFAULT VALUES",
             "UPDATE hub.sessions SET expires_at = now()",
+            "UPDATE hub.plans SET owner_id = owner_id",
+            "UPDATE hub.catalog_cards SET id = id",
+            "UPDATE hub.projects SET published = true",
+            "UPDATE hub.supervision SET supervisor_id = employee_id",
+            "INSERT INTO hub.meeting_comment_readers DEFAULT VALUES",
+            "INSERT INTO hub.catalog_editors DEFAULT VALUES",
         ):
             with self.subTest(statement=statement):
                 with self.assertRaises(ProgrammingError) as denied, app.begin() as conn:

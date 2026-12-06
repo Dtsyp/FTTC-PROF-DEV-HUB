@@ -9,8 +9,21 @@ from .database import database_url
 
 PROFILES = (
     ("teacher-a", "Преподаватель А · SYN-PROFILE-A", ["teacher"]),
+    ("teacher-b", "Преподаватель Б · SYN-PROFILE-B", ["teacher"]),
     ("supervisor-a", "Руководитель А · SYN-PROFILE-SUP-A", ["supervisor", "teacher"]),
+    ("supervisor-b", "Руководитель Б · SYN-PROFILE-SUP-B", ["supervisor"]),
+    ("admin", "Администратор · SYN-ADMIN", ["admin"]),
+    ("editor", "Редактор · SYN-EDITOR", ["teacher"]),
 )
+
+
+def seed_profiles(connection):
+    for subject, name, roles in PROFILES:
+        connection.execute(text("""
+            INSERT INTO hub.profiles (provider, subject, display_name, roles)
+            VALUES ('local-synthetic', :subject, :name, :roles)
+            ON CONFLICT (provider, subject) DO NOTHING
+        """), {"subject": subject, "name": name, "roles": roles})
 
 
 def main() -> None:
@@ -22,12 +35,7 @@ def main() -> None:
     engine = create_engine(database_url("fttc_migrator"), hide_parameters=True)
     try:
         with engine.begin() as connection:
-            for subject, name, roles in PROFILES:
-                connection.execute(text("""
-                    INSERT INTO hub.profiles (provider, subject, display_name, roles)
-                    VALUES ('local-synthetic', :subject, :name, :roles)
-                    ON CONFLICT (provider, subject) DO NOTHING
-                """), {"subject": subject, "name": name, "roles": roles})
+            seed_profiles(connection)
     finally:
         engine.dispose()
 

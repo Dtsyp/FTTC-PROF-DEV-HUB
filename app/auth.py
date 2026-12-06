@@ -12,9 +12,17 @@ COOKIE = "fttc_local_session"
 LIFETIME = timedelta(hours=8)
 
 
+SESSION_PROFILE = """
+SELECT p.id, p.display_name, p.roles
+FROM hub.sessions s JOIN hub.profiles p ON p.id = s.profile_id
+WHERE s.token_hash = :digest AND s.expires_at > now()
+  AND p.active AND p.provider = 'local-synthetic'
+"""
+
+
 class LocalLogin(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    account: Literal["teacher-a", "supervisor-a"]
+    account: Literal["teacher-a", "teacher-b", "supervisor-a", "supervisor-b", "admin", "editor"]
 
 
 class Profile(BaseModel):
@@ -30,11 +38,11 @@ def cookie_hash(request: Request) -> bytes | None:
     return hashlib.sha256(token.encode("ascii")).digest()
 
 
-def require_local_post(request: Request) -> None:
+def require_local_action(request: Request, action: str) -> None:
     origin = request.headers.get("origin")
-    if (request.headers.get("X-FTTC-Action") != "session"
+    if (request.headers.get("X-FTTC-Action") != action
             or (origin is not None and origin != str(request.base_url).rstrip("/"))):
-        raise HTTPException(403, "Запрос входа или выхода отклонён")
+        raise HTTPException(403, "Изменяющий запрос отклонён")
 
 
 def auth_router(engine: Engine | None) -> APIRouter:
@@ -50,12 +58,7 @@ def auth_router(engine: Engine | None) -> APIRouter:
         if engine is None or digest is None:
             raise HTTPException(401, "Требуется вход")
         with engine.connect() as conn:
-            row = conn.execute(text("""
-                SELECT p.id, p.display_name, p.roles
-                FROM hub.sessions s JOIN hub.profiles p ON p.id = s.profile_id
-                WHERE s.token_hash = :digest AND s.expires_at > now()
-                  AND p.active AND p.provider = 'local-synthetic'
-            """), {"digest": digest}).mappings().one_or_none()
+            row = conn.execute(text(SESSION_PROFILE), {"digest": digest}).mappings().one_or_none()
         if row is None:
             raise HTTPException(401, "Требуется вход")
         return Profile(**row)
@@ -66,7 +69,7 @@ def auth_router(engine: Engine | None) -> APIRouter:
 
     @router.post("/auth/local-login", status_code=204)
     def login(body: LocalLogin, request: Request) -> Response:
-        require_local_post(request)
+        require_local_action(request, "session")
         token = secrets.token_urlsafe(32)
         with engine.begin() as conn:
             inserted = conn.execute(text("""
@@ -88,7 +91,7 @@ def auth_router(engine: Engine | None) -> APIRouter:
 
     @router.post("/auth/logout", status_code=204)
     def logout(request: Request) -> Response:
-        require_local_post(request)
+        require_local_action(request, "session")
         with engine.begin() as conn:
             conn.execute(text("DELETE FROM hub.sessions WHERE token_hash = :digest"),
                          {"digest": cookie_hash(request)})

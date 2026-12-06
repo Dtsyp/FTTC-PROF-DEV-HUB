@@ -1,19 +1,12 @@
 import hashlib
 import subprocess
 import sys
-import tempfile
-import time
 import unittest
-from contextlib import contextmanager
-from pathlib import Path
-from urllib.error import URLError
-from urllib.parse import urlsplit
-from urllib.request import urlopen
-
 from playwright.sync_api import expect, sync_playwright
 from sqlalchemy import create_engine, text
 
 from app.database import database_url
+from tests.http_server import server
 
 LOCAL = "http://127.0.0.1:18029"
 PILOT = "http://127.0.0.1:18030"
@@ -23,31 +16,6 @@ LOGIN = "/api/auth/local-login"
 
 def seed():
     subprocess.run([sys.executable, "-m", "app.seed", "local-login.example.toml"], check=True)
-
-
-@contextmanager
-def server(config: str, url: str):
-    # Exercise the distributed configurations and their normal CLI entry point.
-    with tempfile.TemporaryDirectory() as directory:
-        path = Path(directory) / "server.toml"
-        path.write_text(Path(config).read_text().replace("port = 8000", f"port = {urlsplit(url).port}"))
-        process = subprocess.Popen([sys.executable, "-m", "app", str(path)])
-        try:
-            for _ in range(100):
-                if process.poll() is not None:
-                    raise RuntimeError(f"Кабинет завершился при запуске {config}")
-                try:
-                    with urlopen(url + "/api/health", timeout=1):
-                        break
-                except URLError:
-                    time.sleep(0.1)
-            else:
-                raise RuntimeError(f"Кабинет не запустился с {config}")
-            yield
-        finally:
-            if process.poll() is None:
-                process.terminate()
-            process.wait(timeout=10)
 
 
 class SessionTest(unittest.TestCase):
