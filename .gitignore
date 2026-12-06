@@ -4,3 +4,4 @@ local.toml
 .env
 frontend/node_modules/
 app/static/catalogs/
+app/demo_login_dist/

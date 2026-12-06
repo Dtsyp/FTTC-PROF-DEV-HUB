@@ -1,6 +1,7 @@
 import axios, { CanceledError } from 'axios';
 import { QueryClient, useQuery } from '@tanstack/react-query';
 import type { components } from './schema';
+import { sessionChangeKey as changeKey } from './sessionChange';
 
 export type Profile = components['schemas']['Profile'];
 
@@ -12,7 +13,6 @@ export const queryClient = new QueryClient({
 });
 
 export const http = axios.create({ baseURL: '/api', adapter: 'xhr', timeout: 15_000 });
-const changeKey = 'fttc-session-change';
 
 function sessionMarker() {
   try { return localStorage.getItem(changeKey); }

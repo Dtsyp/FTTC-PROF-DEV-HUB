@@ -4,10 +4,13 @@ import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .main import app
+from .demo_auth import router as demo_login_router
+from .main import create_app
 
 
 def main() -> None:
+    app = create_app()
+    app.include_router(demo_login_router)
     frontend = Path(__file__).resolve().parents[1] / "frontend"
     cli = frontend / "node_modules/openapi-typescript/bin/cli.js"
     with TemporaryDirectory() as directory:

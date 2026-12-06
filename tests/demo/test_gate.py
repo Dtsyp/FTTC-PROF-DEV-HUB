@@ -15,7 +15,6 @@ import threading
 import time
 import unittest
 from unittest.mock import patch
-from urllib.parse import urlencode
 from uuid import uuid4
 
 from dotenv import dotenv_values
@@ -126,23 +125,36 @@ class DemoGateTest(unittest.TestCase):
             self.assertEqual(status, 401)
             self.assertIn("Вход в кабинет".encode(), body)
             self.assertNotIn("WWW-Authenticate", headers)
-            self.assertEqual(self.request("/login")[0], 200)
+            status, _, shell = self.request("/login")
+            self.assertEqual(status, 200)
+            self.assertIn(b"/demo-assets/assets/", shell)
+            self.assertNotIn(b"/catalogs/assets/", shell)
+            private_bundle = next(Path("app/static/catalogs/assets").glob("index-*.js")).name
+            self.assertEqual(self.request("/catalogs/assets/" + private_bundle)[0], 401)
+            self.assertEqual(self.request("/demo-assets/assets/" + private_bundle)[0], 404)
+            self.assertEqual(self.request("/demo-assets/assets/../login.html")[0], 404)
             form = {"account": "teacher-a", "password": self.password}
-            headers = {"Content-Type": "application/x-www-form-urlencoded"}
+            headers = {"Content-Type": "application/json", "X-FTTC-Action": "session"}
             for origin in (None, "null", "https://other.example.test"):
                 supplied = headers | ({"Origin": origin} if origin else {})
-                self.assertEqual(self.request("/", method="POST", headers=supplied, body=urlencode(form))[0], 403)
+                self.assertEqual(self.request("/api/demo/login", method="POST", headers=supplied, body=json.dumps(form))[0], 403)
             headers["Origin"] = ORIGIN
-            for changes, wanted in (({"password": "wrong"}, 401), ({"account": "unknown"}, 400),
+            invalid = {"password": self.password, "unexpected": True}
+            status, _, response = self.request("/api/demo/login", method="POST", headers=headers, body=json.dumps(invalid))
+            self.assertEqual(status, 422)
+            self.assertNotIn(self.password.encode(), response)
+            for changes, wanted in (({"password": "wrong"}, 401), ({"password": chr(0xD800)}, 401), ({"account": "unknown"}, 422),
                                     ({"password": "a" * 4097}, 413)):
-                status, failed_headers, _ = self.request("/", method="POST", headers=headers, body=urlencode(form | changes))
+                status, failed_headers, failed_body = self.request("/api/demo/login", method="POST", headers=headers,
+                                                                  body=json.dumps(form | changes))
+                self.assertNotIn(self.password.encode(), failed_body)
                 self.assertEqual(status, wanted)
                 self.assertNotIn("Set-Cookie", failed_headers)
                 self.assertNotIn("WWW-Authenticate", failed_headers)
-            status, success, _ = self.request("/meetings/" + direct + "?view=1", method="POST",
-                                              headers=headers, body=urlencode(form))
-            self.assertEqual(status, 303)
-            self.assertEqual(success["Location"], ORIGIN + "/meetings/" + direct + "?view=1")
+            self.assertEqual(self.request("/api/demo/login", method="POST", headers={"Origin": ORIGIN},
+                                          body=json.dumps(form))[0], 403)
+            status, success, _ = self.request("/api/demo/login", method="POST", headers=headers, body=json.dumps(form))
+            self.assertEqual(status, 204)
             cookie = success["Set-Cookie"]
             for assertion in ("__Host-fttc_demo_session=", "Secure", "HttpOnly", "Path=/", "SameSite=strict"):
                 self.assertIn(assertion, cookie)
@@ -163,7 +175,9 @@ class DemoGateTest(unittest.TestCase):
             self.assertEqual(self.request("/api/auth/local-login", method="POST", headers=logout)[0], 401)
 
     def sign_in(self, page, account):
-        page.get_by_label("Профиль", exact=True).select_option(account)
+        labels = {"teacher-a": "Преподаватель А", "supervisor-a": "Руководитель А"}
+        page.get_by_role("combobox", name="Профиль").click()
+        page.get_by_role("option", name=labels[account], exact=True).click()
         page.get_by_label("Демопароль", exact=True).fill(self.password)
         page.get_by_role("button", name="Войти в кабинет").click()
 
@@ -177,6 +191,17 @@ class DemoGateTest(unittest.TestCase):
             yield context.new_page()
         finally:
             browser.close()
+
+    def test_login_in_another_tab_changes_the_open_profile(self):
+        with self.serve("d" * 40), sync_playwright() as playwright, self.browser(playwright) as first:
+            second = first.context.new_page()
+            first.goto("/")
+            second.goto("/login")
+            self.sign_in(first, "teacher-a")
+            expect(first.locator("#profile-name")).to_contain_text("SYN-PROFILE-A")
+            self.sign_in(second, "supervisor-a")
+            expect(second.locator("#profile-name")).to_contain_text("SYN-PROFILE-SUP-A")
+            expect(first.locator("#profile-name")).to_contain_text("SYN-PROFILE-SUP-A")
 
     def test_meeting_survives_release_and_reseed(self):
         agreed = "Сверить программу практикума."
@@ -216,9 +241,10 @@ class DemoGateTest(unittest.TestCase):
                 page.goto("/")
                 page.get_by_role("button", name="Выйти", exact=True).click()
                 expect(page.get_by_role("heading", name="Вход в кабинет")).to_be_visible()
-                page.goto("/meetings/" + meeting)
+                link = "/meetings/" + meeting + "?view=history#entry"
+                page.goto(link)
                 self.sign_in(page, "supervisor-a")
-                expect(page).to_have_url(ORIGIN + "/meetings/" + meeting)
+                expect(page).to_have_url(ORIGIN + link)
                 expect(page.get_by_text(agreed, exact=True)).to_be_visible()
                 expect(page.get_by_text(private, exact=True)).to_be_visible()
                 self.assertEqual(page.evaluate(

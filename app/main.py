@@ -3,6 +3,8 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -14,6 +16,7 @@ from .access import access_router
 from .auth import auth_router
 from .catalogs import catalog_router
 from .database import database_url
+from .demo_auth import router as demo_login_router
 from .meetings import meeting_router
 from .participations import participation_router
 from .plans import plan_router
@@ -50,6 +53,14 @@ def create_app(*, local_login: bool = False, demo_url: URL | None = None,
     api.state.public_origin = public_origin
     if demo_url is not None:
         api.state.demo_engine = engine
+        api.include_router(demo_login_router)
+
+        @api.exception_handler(RequestValidationError)
+        async def validation_error(request: Request, exc: RequestValidationError):
+            if request.url.path == "/api/demo/login":
+                # The default 422 body can echo the submitted password.
+                return JSONResponse({"detail": "Выберите профиль и введите демопароль."}, status_code=422)
+            return await request_validation_exception_handler(request, exc)
     if local_login:
         api.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
