@@ -6,7 +6,7 @@ export const periodNames = { current: 'Предстоящие и текущие'
 const formatter = new Intl.DateTimeFormat('ru-RU', {
   day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
 });
-export function Period({ card }: { card: Card }) {
+export function Period({ card }: { card: Pick<Card, 'starts_on' | 'ends_on'> }) {
   const format = (date: string) => <time dateTime={date}>{formatter.format(new Date(date + 'T00:00:00Z'))}</time>;
   if (!card.starts_on) return 'Дата неизвестна';
   if (!card.ends_on || card.ends_on === card.starts_on) return format(card.starts_on);

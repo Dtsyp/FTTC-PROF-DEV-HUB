@@ -28,7 +28,9 @@
     });
     if (!response.ok) {
       const error = await response.json();
-      throw new Error(typeof error.detail === "string" ? error.detail : "Проверьте поля формы.");
+      const failure = new Error(typeof error.detail === "string" ? error.detail : "Проверьте поля формы.");
+      failure.status = response.status;
+      throw failure;
     }
     return response.status === 204 ? null : response.json();
   }
@@ -68,13 +70,21 @@
   function activityRow(activity, plan) {
     const row = element("div", "");
     row.className = "activity";
+    row.dataset.activityId = activity.id;
     const track = plan.tracks.find(item => item.code === activity.track);
     row.append(element("small", track.name + " · " + kinds[activity.kind]),
                element("strong", activity.title), element("span", "Срок · " + activity.due_date));
-    const fact = element("p", activity.result ? "Выполнено · " + activity.result : "Запланировано");
+    const fromCatalog = activity.source === "catalog";
+    const result = fromCatalog ? "Участие отмечено · Отмечено преподавателем" : "Выполнено · " + activity.result;
+    const fact = element("p", activity.result ? result : "Запланировано");
     fact.className = activity.result ? "done" : "planned";
     row.append(fact);
-    if (plan.editable && !activity.result) {
+    if (fromCatalog && plan.editable) {
+      const link = element("a", "Открыть личную запись");
+      link.href = "/participations/" + activity.id;
+      row.append(link);
+    }
+    if (!fromCatalog && plan.editable && !activity.result) {
       const form = element("form", "");
       form.className = "plan-row";
       const label = element("label", "Результат");
@@ -203,12 +213,38 @@
     event.preventDefault();
     mutate(() => api(`/${current.id}/activities`, "POST", Object.fromEntries(new FormData(addForm))));
   });
+  // Refresh catalog results across tabs without resetting open manual activity forms.
+  let participationRefresh = 0;
+  window.addEventListener("storage", async event => {
+    if (event.key !== "fttc-participation-change" || !current) return;
+    const displayed = current;
+    const refresh = ++participationRefresh;
+    try {
+      const plan = await api("/" + displayed.id);
+      if (current !== displayed || refresh !== participationRefresh) return;
+      const list = el("activity-list");
+      const existing = new Map([...list.children].map(node => [node.dataset.activityId, node]));
+      list.replaceChildren(...plan.activities.map(activity =>
+        activity.source === "manual" && !activity.result && plan.editable && existing.get(activity.id)?.querySelector("form")
+          ? existing.get(activity.id) : activityRow(activity, plan)));
+      current = plan;
+    } catch (error) {
+      if (current !== displayed || refresh !== participationRefresh) return;
+      if ([401, 403, 404].includes(error.status)) {
+        detail.hidden = true;
+        current = null;
+        el("activity-list").replaceChildren();
+      }
+      message.textContent = error.message;
+    }
+  });
   document.addEventListener("profilechange", event => {
     profile = event.detail;
     ++generation;
     current = null;
     section.inert = false;
     section.hidden = !profile;
+    el("participation-nav").hidden = !profile?.roles.includes("teacher");
     detail.hidden = true;
     el("plan-library").replaceChildren();
     el("activity-list").replaceChildren();

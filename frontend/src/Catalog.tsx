@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Alert, Button, Input, Tag } from 'antd';
 import { type Card, useCatalogCard, useCatalogChange, useCatalogList } from './catalogApi';
 import { ReadError } from './ReadError';
+import { CardParticipation } from './Participation';
 import { CardForm } from './CardForm';
 import { catalogNames, kindText, periodNames, Period } from './labels';
 import { errorMessage } from './session';
@@ -58,7 +59,7 @@ export function CatalogList({ create = false }: { create?: boolean }) {
   </>;
 }
 
-export function CatalogDetail({ id }: { id: string }) {
+export function CatalogDetail({ id, teacher }: { id: string; teacher: boolean }) {
   const query = useCatalogCard(id);
   const publication = useCatalogChange();
   const [editing, setEditing] = useState(false);
@@ -106,6 +107,7 @@ export function CatalogDetail({ id }: { id: string }) {
             : 'Не указан'}</dd></dl>
         </section>
       </div>
+      {teacher && card.published && <CardParticipation card={card} />}
     </>}
   </>;
 }

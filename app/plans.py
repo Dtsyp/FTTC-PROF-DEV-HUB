@@ -26,7 +26,7 @@ DETAIL = f"""
          FROM hub.tracks t LEFT JOIN hub.plan_tracks pt ON pt.code = t.code AND pt.plan_id = plan.id
         ) AS tracks,
         COALESCE((SELECT jsonb_agg(to_jsonb(a) - 'plan_id' ORDER BY a.due_date, a.id)
-                  FROM hub.plan_activities a WHERE a.plan_id = plan.id), '[]') AS activities
+                  FROM hub.annual_activities a WHERE a.plan_id = plan.id), '[]') AS activities
     FROM ({SUMMARY} AND item.id = :id) plan
 """
 
@@ -47,9 +47,46 @@ class TrackSelection(Input):
     extra_tracks: list[str] = Field(min_length=1, max_length=3)
 
 
+ActivityKind = Literal["training", "event", "project"]
+
+
+class PlanActivity(BaseModel):
+    id: UUID
+    track: str
+    kind: ActivityKind
+    title: str
+    due_date: date
+    source: Literal["manual", "catalog"]
+    result: str | None
+    marked: bool
+    card_id: UUID | None
+    version: int | None
+
+
+class ActivityDetail(PlanActivity):
+    plan_id: UUID
+
+
+class PlanTrack(BaseModel):
+    code: str
+    name: str
+    selected: bool
+
+
+class AnnualPlan(BaseModel):
+    id: UUID
+    owner_id: UUID
+    owner_name: str
+    start_year: int | None
+    goal: str
+    editable: bool
+    tracks: list[PlanTrack]
+    activities: list[PlanActivity]
+
+
 class Activity(Input):
     track: str
-    kind: Literal["training", "event", "project"]
+    kind: ActivityKind
     title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300,
                                           pattern=r"^[^\x00]*$")]
     due_date: date
@@ -79,6 +116,12 @@ def annual_only(plan):
         raise HTTPException(409, "У архивного ИПР не указан учебный год")
 
 
+def require_activity_track(query: SessionQuery, plan_id: UUID, track: str):
+    extras = selected_extras(query, plan_id)
+    if not extras or track not in extras | {"learning"}:
+        raise HTTPException(409, "Сохраните дополнительные треки и выберите трек из плана")
+
+
 def plan_router(engine: Engine | None) -> APIRouter:
     router = APIRouter(prefix="/api/plans")
 
@@ -88,7 +131,7 @@ def plan_router(engine: Engine | None) -> APIRouter:
             items = query.rows(SUMMARY)
             return {"items": items, "total": len(items)}
 
-    @router.get("/{plan_id}")
+    @router.get("/{plan_id}", response_model=AnnualPlan)
     def detail(plan_id: UUID, request: Request):
         with session_query(engine, request) as query:
             return query.one(DETAIL, id=plan_id)
@@ -132,7 +175,7 @@ def plan_router(engine: Engine | None) -> APIRouter:
                 raise HTTPException(422, "Выберите дополнительные треки из справочника")
             params = {"id": plan_id, "codes": body.extra_tracks}
             if conn.scalar(text("""
-                SELECT EXISTS (SELECT FROM hub.plan_activities WHERE plan_id = :id
+                SELECT EXISTS (SELECT FROM hub.annual_activities WHERE plan_id = :id
                     AND track <> 'learning' AND NOT (track = ANY(:codes)))
             """), params):
                 raise HTTPException(409, "Трек содержит активность и должен остаться в плане")
@@ -149,20 +192,18 @@ def plan_router(engine: Engine | None) -> APIRouter:
         require_local_action(request, "edit")
         with session_query(engine, request) as query:
             annual_only(locked_plan(query, plan_id))
-            extras = selected_extras(query, plan_id)
-            if not extras or body.track not in extras | {"learning"}:
-                raise HTTPException(409, "Сохраните дополнительные треки и выберите трек из плана")
+            require_activity_track(query, plan_id, body.track)
             return query.connection.execute(text("""
                 INSERT INTO hub.plan_activities (plan_id, track, kind, title, due_date)
                 VALUES (:id, :track, :kind, :title, :due_date) RETURNING id
             """), {"id": plan_id, **body.model_dump()}).mappings().one()
 
-    @router.get("/{plan_id}/activities/{activity_id}")
+    @router.get("/{plan_id}/activities/{activity_id}", response_model=ActivityDetail)
     def activity_detail(plan_id: UUID, activity_id: UUID, request: Request):
         with session_query(engine, request) as query:
             return query.one(f"""
                 SELECT a.* FROM ({SUMMARY} AND item.id = :plan) plan
-                JOIN hub.plan_activities a ON a.plan_id = plan.id WHERE a.id = :activity
+                JOIN hub.annual_activities a ON a.plan_id = plan.id WHERE a.id = :activity
             """, plan=plan_id, activity=activity_id)
 
     @router.patch("/{plan_id}/activities/{activity_id}", status_code=204)
