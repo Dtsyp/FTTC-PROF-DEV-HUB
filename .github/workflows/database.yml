@@ -10,7 +10,7 @@ permissions:
 jobs:
   migrations:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     env:
       COMPOSE_PROJECT_NAME: fttc-db-test
       FTTC_DB_NAME: fttc_test
@@ -22,10 +22,22 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: '3.13.18'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24.22.3'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
       - name: Install dependencies
         run: |
           python -m pip install -r tests/web/requirements.txt
           python -m playwright install --with-deps --only-shell chromium
+      - name: Generate TypeScript from FastAPI and build the catalogs
+        run: |
+          npm ci --prefix frontend
+          python -m app.generate_types
+          git ls-files --error-unmatch frontend/src/schema.d.ts
+          git diff --exit-code -- frontend/src/schema.d.ts
+          npm --prefix frontend run build
       - name: Start an empty PostgreSQL cluster
         run: |
           cp .env.example .env
@@ -40,6 +52,10 @@ jobs:
           python tests/contracts/access/validate.py
       - name: Verify annual plans, archive and concurrent creation over HTTP and Chromium
         run: python -m unittest discover -s tests/plans -v
+      - name: Verify catalog contracts, publication and account switches in Chromium
+        run: |
+          python tests/contracts/catalog/test_catalog.py -v
+          python -m unittest discover -s tests/catalogs -v
       - name: Connect as the app and apply the next revision
         run: |
           docker compose exec -T db sh -ec 'PGPASSWORD="$FTTC_APP_PASSWORD" psql -X -h 127.0.0.1 -U fttc_app -d "$POSTGRES_DB" -c "SELECT current_database(), current_user"'
