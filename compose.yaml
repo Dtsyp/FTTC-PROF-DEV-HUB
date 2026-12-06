@@ -1,0 +1,22 @@
+services:
+  db:
+    image: postgres:17.12
+    environment:
+      POSTGRES_INITDB_ARGS: "--auth=scram-sha-256"
+      POSTGRES_DB: ${FTTC_DB_NAME:?copy .env.example to .env}
+      POSTGRES_PASSWORD: ${FTTC_ADMIN_PASSWORD:?missing admin password}
+      FTTC_MIGRATOR_PASSWORD: ${FTTC_MIGRATOR_PASSWORD:?missing migrator password}
+      FTTC_APP_PASSWORD: ${FTTC_APP_PASSWORD:?missing app password}
+    ports:
+      - "127.0.0.1:${FTTC_DB_PORT:?missing local port}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/10-roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "PGPASSWORD=\"$$FTTC_APP_PASSWORD\" psql -X -h 127.0.0.1 -U fttc_app -d \"$$POSTGRES_DB\" -c 'SELECT 1' >/dev/null"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  pgdata:
