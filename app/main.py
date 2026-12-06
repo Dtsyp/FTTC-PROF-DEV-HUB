@@ -14,6 +14,7 @@ from .access import access_router
 from .auth import auth_router
 from .catalogs import catalog_router
 from .database import database_url
+from .meetings import meeting_router
 from .participations import participation_router
 from .plans import plan_router
 from .projects import project_router
@@ -54,12 +55,15 @@ def create_app(*, local_login: bool = False) -> FastAPI:
     api.include_router(auth_router(engine))
     api.include_router(access_router(engine))
     api.include_router(plan_router(engine))
+    api.include_router(meeting_router(engine))
     api.include_router(participation_router(engine))
     api.include_router(project_router(engine))
     api.include_router(catalog_router(engine))
 
     static = Path(__file__).parent / "static"
 
+    @api.get("/meetings", include_in_schema=False)
+    @api.get("/meetings/{object_id:uuid}", include_in_schema=False)
     @api.get("/portfolio", include_in_schema=False)
     @api.get("/participations", include_in_schema=False)
     @api.get("/participations/{object_id:uuid}", include_in_schema=False)

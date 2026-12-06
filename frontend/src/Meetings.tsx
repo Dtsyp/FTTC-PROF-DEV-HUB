@@ -1,0 +1,188 @@
+import { useState, type FormEvent } from 'react';
+import { Alert, Button, Input } from 'antd';
+import { ReadError } from './ReadError';
+import { errorMessage } from './session';
+import {
+  type Meeting, clearMeetingAttempt, useMeetingAttempt, useAnnualComparison, useAnnualOptions, useMeeting,
+  useMeetingEmployees, useMeetingHistory, useSaveMeeting,
+} from './meetingApi';
+
+const yearName = (year: number) => `${year}/${year + 1}`;
+const formatDate = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const kinds = { training: 'Обучение', event: 'Мероприятие', project: 'Работа над проектом' };
+
+function MeetingDate({ value }: { value: string | null }) {
+  return value ? <time dateTime={value}>{formatDate.format(new Date(value + 'T00:00:00Z'))}</time> : <>Дата не указана</>;
+}
+
+function meetingsUrl(employee: string, plan = '', history = false) {
+  const params = new URLSearchParams();
+  if (employee) params.set('employee', employee);
+  if (plan) params.set('plan', plan);
+  if (history) params.set('view', 'history');
+  return '/meetings' + (params.size ? '?' + params : '');
+}
+
+function MeetingForm({ profile, employee, plan }: { profile: string; employee: string; plan: string }) {
+  const { mutation, submit } = useSaveMeeting(profile, employee);
+  const attempt = useMeetingAttempt(profile, employee, plan);
+  const body = attempt?.body;
+  const receipt = attempt?.receipt;
+  const retryOnly = !!body && !attempt?.validationRejected;
+
+  function submitForm(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (body && retryOnly) {
+      submit(body);
+      return;
+    }
+    const fields = new FormData(event.currentTarget);
+    submit({ plan_id: plan, request_id: crypto.randomUUID(), meeting_date: String(fields.get('meeting_date')),
+      agreements: String(fields.get('agreements')).trim(), staff_comment: String(fields.get('staff_comment')).trim() });
+  }
+
+  return <section className="panel meeting-form" aria-labelledby="new-meeting">
+    <h2 id="new-meeting">Новая встреча</h2>
+    {receipt && body ? <>
+      <p role="status">{receipt.created ? 'Встреча сохранена' : 'Эта встреча уже сохранена'}</p>
+      <div className="actions">
+        <a href={'/meetings/' + receipt.id}>Открыть запись</a>
+        <Button onClick={() => submit(body)} loading={mutation.isPending}>Повторить отправку</Button>
+        <Button onClick={() => { clearMeetingAttempt(); mutation.reset(); }} disabled={mutation.isPending}>Записать ещё одну встречу</Button>
+      </div>
+    </> : <form key={body?.request_id ?? 'new'} onSubmit={submitForm}>
+      {retryOnly && !mutation.isPending && <p role="status">Сохранение не подтверждено. Можно повторить отправку этих данных.</p>}
+      <label>Дата встречи<Input name="meeting_date" type="date" required defaultValue={body?.meeting_date} readOnly={retryOnly} /></label>
+      <label>Договорённости<Input.TextArea name="agreements" rows={3} maxLength={4000} required defaultValue={body?.agreements} readOnly={retryOnly} /></label>
+      <label>Служебный комментарий<Input.TextArea name="staff_comment" rows={3} maxLength={4000} required defaultValue={body?.staff_comment} readOnly={retryOnly} /></label>
+      <div><Button htmlType="submit" type="primary" loading={mutation.isPending}>{retryOnly ? 'Повторить отправку' : 'Сохранить встречу'}</Button></div>
+    </form>}
+    {mutation.isError && <Alert type="error" role="alert" title={errorMessage(mutation.error)} />}
+  </section>;
+}
+
+function PlanComparison({ profile, employee, plan }: { profile: string; employee: string; plan: string }) {
+  const query = useAnnualComparison(profile, employee, plan);
+  if (query.isPending) return <p role="status">Загружаем ИПР…</p>;
+  if (query.isError) return <ReadError error={query.error} retry={() => query.refetch()} />;
+  if (!query.data) return <Alert type="warning" title="ИПР недоступен" />;
+  const { activities, tracks } = query.data;
+  return <>
+    <section className="panel" aria-labelledby="comparison">
+      <header className="section-heading"><h2 id="comparison">План и факт</h2>
+        <Button onClick={() => query.refetch()} loading={query.isFetching}>Обновить сравнение</Button></header>
+      {activities.length ? <div className="meeting-table-scroll"><table className="meeting-table">
+        <thead><tr><th scope="col">Плановая активность</th><th scope="col">Источник</th><th scope="col">Срок в ИПР</th><th scope="col">Фактический результат</th></tr></thead>
+        <tbody>{activities.map(item => <tr key={item.id}>
+          <th scope="row">{item.title}<small>{kinds[item.kind]} · {tracks.find(t => t.code === item.track)?.name ?? item.track}</small></th>
+          <td>{item.source === 'manual' ? 'Вручную' : 'Каталог'}</td><td><MeetingDate value={item.due_date} /></td>
+          <td>{item.result ?? <span className="empty">Без результата</span>}</td>
+        </tr>)}</tbody>
+      </table></div> : <p className="empty">В этом ИПР пока нет запланированных активностей.</p>}
+    </section>
+    <MeetingForm profile={profile} employee={employee} plan={plan} />
+  </>;
+}
+
+function EmployeePlans({ profile, employee, plan, selectPlan }: {
+  profile: string; employee: string; plan: string; selectPlan: (plan: string) => void;
+}) {
+  const plans = useAnnualOptions(profile, employee);
+  if (plans.isPending) return <p role="status">Загружаем учебные годы…</p>;
+  if (plans.isError) return <ReadError error={plans.error} retry={() => plans.refetch()} />;
+  if (!plans.data) return <Alert type="warning" title="ИПР сотрудника недоступны" />;
+  const years = [...plans.data.items].sort((a, b) => b.start_year - a.start_year);
+  const selected = years.find(item => item.id === plan);
+  return <>
+    <div className="meeting-filter"><label htmlFor="meeting-year">Учебный год</label>
+      <select id="meeting-year" value={selected?.id ?? ''} onChange={e => selectPlan(e.target.value)}>
+        <option value="">Выберите учебный год</option>
+        {years.map(item => <option key={item.id} value={item.id}>{yearName(item.start_year)}</option>)}
+      </select>
+    </div>
+    {selected ? <PlanComparison key={plan} profile={profile} employee={employee} plan={plan} /> :
+      !years.length && <p className="empty">У сотрудника пока нет годовых ИПР.</p>}
+  </>;
+}
+
+function History({ profile, employee }: { profile: string; employee: string }) {
+  const query = useMeetingHistory(profile, employee);
+  if (query.isPending) return <p role="status">Загружаем историю…</p>;
+  if (query.isError) return <ReadError error={query.error} retry={() => query.refetch()} />;
+  if (!query.data) return <Alert type="warning" title="История встреч недоступна" />;
+  const meetings = [...query.data.items].sort((a, b) =>
+    (b.meeting_date ?? '').localeCompare(a.meeting_date ?? '') || a.id.localeCompare(b.id));
+  return <section className="panel" aria-labelledby="history">
+    <header className="section-heading"><h2 id="history">История встреч</h2>
+      <Button onClick={() => query.refetch()} loading={query.isFetching}>Обновить историю</Button></header>
+    {meetings.length ? <ol className="meeting-history">{meetings.map(item => <li key={item.id}>
+      <h3><a href={'/meetings/' + item.id}><MeetingDate value={item.meeting_date} /></a></h3>
+      <MeetingFields item={item} />
+    </li>)}</ol> : <p className="empty">Доступных встреч пока нет.</p>}
+  </section>;
+}
+
+function MeetingFields({ item }: { item: Meeting }) {
+  return <>
+    <p className="meeting-meta">{item.start_year != null ? 'ИПР ' + yearName(item.start_year) : 'Учебный год не указан'}
+      {' · '}{item.author_name ?? 'Автор не указан'}</p>
+    <dl className="meeting-text">
+      <dt>Договорённости</dt><dd>{item.agreements ?? 'Не указаны'}</dd>
+      <dt>Служебный комментарий</dt><dd>{item.staff_comment}</dd>
+    </dl>
+  </>;
+}
+
+export function MeetingDetail({ profile, id }: { profile: string; id: string }) {
+  const query = useMeeting(profile, id);
+  if (query.isPending) return <p role="status">Загружаем встречу…</p>;
+  if (query.isError) return <ReadError error={query.error} retry={() => query.refetch()} />;
+  if (!query.data) return <section className="panel"><h1>Встреча недоступна</h1><p><a href="/meetings">К встречам 1-на-1</a></p></section>;
+  const item = query.data;
+  return <>
+    <nav className="breadcrumb"><a href={meetingsUrl(item.employee_id, item.plan_id ?? '', true)}>К истории встреч</a></nav>
+    <header className="section-heading"><h1>Встреча 1-на-1</h1>
+      <Button onClick={() => query.refetch()} loading={query.isFetching}>Обновить запись</Button></header>
+    <article className="panel"><h2><MeetingDate value={item.meeting_date} /></h2><MeetingFields item={item} /></article>
+  </>;
+}
+
+export function MeetingWorkspace({ profile }: { profile: string }) {
+  const employees = useMeetingEmployees(profile);
+  const params = new URLSearchParams(location.search);
+  const [employeeId, setEmployee] = useState(() => params.get('employee') ?? '');
+  const [planId, setPlan] = useState(() => params.get('plan') ?? '');
+  const historyView = params.get('view') === 'history';
+  if (employees.isPending) return <p role="status">Загружаем сотрудников…</p>;
+  if (employees.isError) return <ReadError error={employees.error} retry={() => employees.refetch()} />;
+  if (!employees.data) return <Alert type="warning" title="Список сотрудников недоступен" />;
+  const selected = employees.data.items.find(item => item.id === employeeId);
+  return <>
+    <header className="section-heading"><h1>Встречи 1-на-1</h1></header>
+    <div className="meeting-workspace">
+      <div className="meeting-toolbar">
+        <div className="meeting-filter">
+          <label htmlFor="meeting-employee">Сотрудник</label>
+          <select id="meeting-employee" value={selected?.id ?? ''} onChange={e => {
+            clearMeetingAttempt();
+            setEmployee(e.target.value);
+            setPlan('');
+            window.history.replaceState(null, '', meetingsUrl(e.target.value, '', historyView));
+          }}>
+            <option value="">Выберите сотрудника</option>
+            {employees.data.items.map(item => <option key={item.id} value={item.id}>{item.display_name}</option>)}
+          </select>
+        </div>
+        {selected && <a href={meetingsUrl(selected.id, planId, !historyView)}>
+          {historyView ? 'К сравнению' : 'История встреч'}</a>}
+      </div>
+      {!employees.data.total && <p className="panel empty">У вас пока нет назначенных сотрудников.</p>}
+      {selected && (historyView ? <History key={selected.id} profile={profile} employee={selected.id} /> :
+        <EmployeePlans key={selected.id} profile={profile} employee={selected.id} plan={planId} selectPlan={id => {
+          clearMeetingAttempt();
+          setPlan(id);
+          window.history.replaceState(null, '', meetingsUrl(selected.id, id));
+        }} />)}
+    </div>
+  </>;
+}

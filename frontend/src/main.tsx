@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ConfigProvider } from 'antd';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -5,6 +6,8 @@ import { CatalogDetail, CatalogList, selectedCatalog } from './Catalog';
 import { catalogNames } from './labels';
 import { ReadError } from './ReadError';
 import { queryClient, useProfile, type Profile } from './session';
+import { clearMeetingAttempt } from './meetingApi';
+import { MeetingDetail, MeetingWorkspace } from './Meetings';
 import { ProjectBoard, ProjectDetail, ProjectForm } from './Projects';
 import { ParticipationDetail, ParticipationList } from './Participation';
 import './style.css';
@@ -12,6 +15,7 @@ import './style.css';
 const [, section, route = ''] = location.pathname.split('/');
 const projects = section === 'projects';
 const mine = new URLSearchParams(location.search).get('mine') === 'true';
+if (section === 'meetings') document.title = 'Встречи 1-на-1 · FTTC PROF DEV HUB';
 if (section === 'portfolio') document.title = 'Портфолио · FTTC PROF DEV HUB';
 if (section === 'participations') document.title = 'Моё участие · FTTC PROF DEV HUB';
 if (projects) document.title = 'Доска проектов · FTTC PROF DEV HUB';
@@ -24,6 +28,7 @@ function Sidebar({ profile }: { profile?: Profile }) {
     <nav aria-label="Навигация">
       <a href="/">В кабинет</a>
       {profile && <>
+        {profile.roles.includes('supervisor') && <a href="/meetings" aria-current={section === 'meetings' ? 'page' : undefined}>Встречи 1-на-1</a>}
         {profile.roles.includes('teacher') && <>
           <a href="/participations" aria-current={section === 'participations' && !route ? 'page' : undefined}>Моё участие</a>
           <a href="/portfolio" aria-current={section === 'portfolio' ? 'page' : undefined}>Портфолио</a>
@@ -43,6 +48,10 @@ function Sidebar({ profile }: { profile?: Profile }) {
 
 function Section({ profile }: { profile: Profile }) {
   const teacher = profile.roles.includes('teacher');
+  if (section === 'meetings') {
+    if (!profile.roles.includes('supervisor')) return <section className="panel"><h1>Раздел доступен руководителю</h1></section>;
+    return route ? <MeetingDetail profile={profile.id} id={route} /> : <MeetingWorkspace profile={profile.id} />;
+  }
   if (section === 'participations' || section === 'portfolio') {
     if (!teacher) return <section className="panel"><h1>Раздел доступен преподавателю</h1></section>;
     return route ? <ParticipationDetail id={route} /> : <ParticipationList portfolio={section === 'portfolio'} />;
@@ -56,12 +65,17 @@ function Section({ profile }: { profile: Profile }) {
 
 function HubApp() {
   const profile = useProfile();
+  useEffect(() => {
+    if (section === 'meetings' && profile.isSuccess && !profile.data?.roles.includes('supervisor')) {
+      clearMeetingAttempt();
+    }
+  }, [profile.isSuccess, profile.data]);
   return <div className="shell">
     <Sidebar profile={profile.data ?? undefined} />
     <main>
       {profile.isError && <ReadError error={profile.error} retry={() => profile.refetch()} />}
       {profile.isPending ? <p role="status">Проверяем профиль…</p>
-        : !profile.data && profile.isError ? null
+        : profile.isError && (section === 'meetings' || !profile.data) ? null
         : !profile.data ? <section className="panel"><h1>Требуется вход</h1><p>Войдите в кабинет, чтобы открыть раздел.</p></section>
         : <Section profile={profile.data} />}
     </main>

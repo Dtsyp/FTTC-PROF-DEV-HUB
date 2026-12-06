@@ -225,6 +225,63 @@ python -m app local-login.example.toml
 
 При переходе с #31 прежние UUID, автор, название и публикация сохраняются. Карточка с неизвестными описанием и контактом показывает это явно. Автор может дополнить оба поля одним сохранением или снять проект с публикации и заполнить черновик в несколько шагов. Для повторной публикации нужны все поля.
 
+### Встречи 1-на-1 и сравнение плана с фактом
+
+Из корня чистой копии выполните команды для своей оболочки. Понадобятся Python 3.13, Node.js 24 с npm, Docker Compose v2 и свободные порты 8000 и 55450. Проект Compose `fttc-meetings-50` хранит синтетические данные в отдельном томе. Для обновления существующей тестовой БД сохраните её `.env`, имя проекта и порт. Миграции и подготовка примера выполняются под `fttc_migrator`, сервер использует `fttc_app`.
+
+**Windows PowerShell 5.1**
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+$env:COMPOSE_PROJECT_NAME = 'fttc-meetings-50'
+$env:FTTC_DB_NAME = 'fttc_test'
+$env:FTTC_DB_PORT = '55450'
+docker compose up -d --wait db
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m app.meeting_fixtures local-login.example.toml prepare
+npm.cmd --prefix frontend ci
+.\.venv\Scripts\python.exe -m app.generate_types
+npm.cmd --prefix frontend run build
+$api = Start-Process -FilePath .\.venv\Scripts\python.exe -ArgumentList '-m','app','local-login.example.toml' -PassThru
+```
+
+**WSL / zsh**
+
+```sh
+python3.13 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+test -f .env || cp .env.example .env
+export COMPOSE_PROJECT_NAME=fttc-meetings-50 FTTC_DB_NAME=fttc_test FTTC_DB_PORT=55450
+docker compose up -d --wait db
+python -m alembic upgrade head
+python -m app.meeting_fixtures local-login.example.toml prepare
+npm --prefix frontend ci
+python -m app.generate_types
+npm --prefix frontend run build
+python -m app local-login.example.toml &
+api_pid=$!
+```
+
+1. В [кабинете](http://127.0.0.1:8000/) войдите как руководитель А. Откройте встречи 1-на-1, выберите «Преподаватель А» и 2025/2026. На одном экране видны «Практикум по обратной связи» с ручным результатом «Подготовлена рубрика для устных ответов» и «Семинар по формирующему оцениванию» с отметкой преподавателя.
+2. В приватном окне войдите как преподаватель А. В разделе «Моё участие» откройте семинар и нажмите «Снять отметку участия». Обновите сравнение в окне руководителя. У семинара осталась одна плановая строка и срок 03.06.2026, ручной результат практикума сохранился. Редактор может исправить или снять с публикации карточку семинара. Преподаватель по-прежнему откроет её сохранённую версию через «Моё участие».
+3. В окне руководителя создайте встречу на 15.06.2026. Заполните договорённости и служебный комментарий двумя разными синтетическими текстами. После сохранения нажмите «Повторить отправку». В истории останется одна запись. Откройте её и сохраните ссылку. Создайте вторую встречу с другим комментарием, чтобы проверить границу допуска.
+4. В окне преподавателя откройте следующий год, указав 2026 в поле «Год начала». В новом ИПР выбран только Learning, список активностей пуст. Руководитель А после выхода и повторного входа выбирает 2026/2027 и открывает историю сотрудника. Прежние записи относятся к 2025/2026. Прежние встречи из #31, если они были до миграции, доступны своим читателям с пометками об отсутствующих данных.
+5. Передайте преподавателя А руководителю Б командой из таблицы. Обновите открытую встречу в прежней сессии А. Ссылка закрывается. Войдите в кабинет как руководитель Б. ИПР преподавателя доступен, обе прежние встречи закрыты.
+6. Выдайте Б право на первую встречу командой `grant`. В качестве UUID введите последнюю часть сохранённой ссылки `/meetings/{id}`. При повторном чтении у Б открывается только эта встреча, вторая ссылка остаётся закрытой. Преподаватель по ссылке не получает договорённости и служебный комментарий.
+
+Команды ниже выполняются в терминале, из которого запущен сервер. Обычный повтор `prepare` сохраняет ручной результат, изменения каталога, текущее назначение и исправленную самоотметку. Для продолжения на следующий день достаточно поднять тот же проект Compose и запустить приложение.
+
+| Действие | Windows PowerShell 5.1 | WSL / zsh |
+| --- | --- | --- |
+| Передать сотрудника | `.\.venv\Scripts\python.exe -m app.meeting_fixtures local-login.example.toml transfer` | `python -m app.meeting_fixtures local-login.example.toml transfer` |
+| Прочитать UUID встречи из терминала | `$meetingId = Read-Host 'UUID встречи'` | `read -r meeting_id` |
+| Выдать допуск на эту встречу | `.\.venv\Scripts\python.exe -m app.meeting_fixtures local-login.example.toml grant $meetingId` | `python -m app.meeting_fixtures local-login.example.toml grant "$meeting_id"` |
+| Остановить сервер | `Stop-Process -Id $api.Id` | `kill "$api_pid"` |
+| Остановить PostgreSQL с сохранением тома | `docker compose down` | `docker compose down` |
+
 ### Участие из каталога, годовой ИПР и портфолио
 
 Для чистого запуска нужны Python 3.13, Node.js 22.12+ и Docker Compose v2. Команды выполняются из корня репозитория. Проект Compose `fttc-participation-46` хранит демонстрационные данные в отдельном томе. Для обновления прежней демонстрации используйте её имя проекта, порт и файл `.env`.
