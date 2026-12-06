@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import type { components } from './schema';
-import { assertCurrentSession, http, queryClient } from './session';
+import { assertCurrentSession, http, queryClient, readVisible } from './session';
 
 export type Card = components['schemas']['CatalogCard'];
 export type Fields = components['schemas']['CatalogFields'];
@@ -11,25 +11,12 @@ const collection = '/catalog-cards';
 const listKey = ['catalogs', 'list'] as const;
 const detailKey = (id: string) => ['catalogs', 'card', id] as const;
 
-async function read<T>(path: string, signal: AbortSignal): Promise<T | null> {
-  try {
-    const response = await http.get<T>(path, { signal });
-    return response.data;
-  } catch (error) {
-    if (axios.isAxiosError(error) && [403, 404].includes(error.response?.status ?? 0)) {
-      // Replace previous data in Query's cache, including after a background refetch.
-      return null;
-    }
-    throw error;
-  }
-}
-
 export function useCatalogList() {
-  return useQuery({ queryKey: listKey, queryFn: ({ signal }) => read<List>(collection, signal) });
+  return useQuery({ queryKey: listKey, queryFn: ({ signal }) => readVisible<List>(collection, signal) });
 }
 
 export function useCatalogCard(id: string) {
-  return useQuery({ queryKey: detailKey(id), queryFn: ({ signal }) => read<Card>(collection + '/' + id, signal) });
+  return useQuery({ queryKey: detailKey(id), queryFn: ({ signal }) => readVisible<Card>(collection + '/' + id, signal) });
 }
 
 type Change =

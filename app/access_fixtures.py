@@ -15,6 +15,13 @@ PROJECT = "00000031-0000-4000-8000-000000000004"
 CARD = "00000031-0000-4000-8000-000000000005"
 
 
+def has_board(conn: Connection) -> bool:
+    return conn.scalar(text("""
+        SELECT EXISTS (SELECT FROM information_schema.columns
+                       WHERE table_schema = 'hub' AND table_name = 'projects' AND column_name = 'version')
+    """))
+
+
 def reset(conn: Connection, ids: dict) -> None:
     conn.execute(text("""
         INSERT INTO hub.supervision (employee_id, supervisor_id)
@@ -39,11 +46,23 @@ def reset(conn: Connection, ids: dict) -> None:
         INSERT INTO hub.meeting_comment_readers (reader_id, meeting_id)
         VALUES (:supervisor_a, :archive), (:supervisor_a, :current), (:supervisor_b, :current)
     """), ids)
-    conn.execute(text("""
-        INSERT INTO hub.projects (id, author_id, title, published)
-        VALUES (:project, :teacher_a, 'SYN-PROJECT-A', true)
-        ON CONFLICT (id) DO UPDATE SET published = true
-    """), ids)
+    if has_board(conn):
+        # Only the named test fixture gets synthetic contact details on first publication.
+        conn.execute(text("""
+            INSERT INTO hub.projects AS p (id, author_id, title, published, description, contact_url)
+            VALUES (:project, :teacher_a, 'SYN-PROJECT-A', true, 'Описание тестового проекта',
+                    'https://example.invalid/contact/teacher-a')
+            ON CONFLICT (id) DO UPDATE SET published = true,
+                description = coalesce(p.description, excluded.description),
+                contact_url = coalesce(p.contact_url, excluded.contact_url), version = p.version + 1
+            WHERE NOT p.published
+        """), ids)
+    else:
+        conn.execute(text("""
+            INSERT INTO hub.projects (id, author_id, title, published)
+            VALUES (:project, :teacher_a, 'SYN-PROJECT-A', true)
+            ON CONFLICT (id) DO UPDATE SET published = true
+        """), ids)
     catalog_reset = "title = excluded.title"
     # The same demonstration can run from the #31 revision during an upgrade.
     if conn.scalar(text("""
@@ -99,7 +118,8 @@ def main() -> None:
                     ON CONFLICT DO NOTHING
                 """), ids)
             elif args.action == "unpublish":
-                conn.execute(text("UPDATE hub.projects SET published = false WHERE id = :project"), ids)
+                bump = ", version = version + 1" if has_board(conn) else ""
+                conn.execute(text(f"UPDATE hub.projects SET published = false{bump} WHERE id = :project AND published"), ids)
     finally:
         engine.dispose()
 

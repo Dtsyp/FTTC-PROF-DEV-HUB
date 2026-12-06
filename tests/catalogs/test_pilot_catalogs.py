@@ -4,6 +4,7 @@ import sys
 import unittest
 from datetime import timedelta
 from pathlib import Path
+from uuid import UUID
 
 from playwright.sync_api import expect, sync_playwright
 from sqlalchemy import create_engine, text
@@ -205,10 +206,13 @@ class PilotCatalogTest(unittest.TestCase):
             self.screenshot(page, "editor")
         with page.expect_response(lambda r: r.url == BASE + API and r.request.method == "POST") as response:
             page.get_by_role("button", name="Сохранить черновик").click()
-        self.assertEqual(response.value.status, 201, response.value.text())
-        card_id = response.value.json()["id"]
+        self.assertEqual(response.value.status, 201)
+        # Navigation can release the POST response body in Chromium. Read the
+        # resulting card's permalink after its heading is visible.
+        expect(page.get_by_role("heading", name=fields["title"], exact=True)).to_be_visible()
+        card_id = str(UUID(page.url.rsplit("/", 1)[1]))
         self.created.add(card_id)
-        page.wait_for_url(f"**/catalogs/{card_id}")
+        self.assertEqual(page.url, f"{BASE}/catalogs/{card_id}")
         page.get_by_role("button", name="Опубликовать", exact=True).click()
         expect(page.get_by_role("button", name="Снять с публикации")).to_be_visible()
         return card_id

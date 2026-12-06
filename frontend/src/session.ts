@@ -93,11 +93,24 @@ export function useProfile() {
   });
 }
 
+export async function readVisible<T>(path: string, signal: AbortSignal): Promise<T | null> {
+  try {
+    const response = await http.get<T>(path, { signal });
+    return response.data;
+  } catch (error) {
+    if (axios.isAxiosError(error) && [403, 404].includes(error.response?.status ?? 0)) {
+      // Replace previous data in Query's cache, including after a background refetch.
+      return null;
+    }
+    throw error;
+  }
+}
+
 export function errorMessage(error: unknown) {
   if (axios.isAxiosError(error)) {
     const detail: unknown = error.response?.data?.detail;
     if (typeof detail === 'string') return detail;
-    if (error.response?.status === 422) return 'Проверьте название, ссылку и границы периода.';
+    if (error.response?.status === 422) return 'Проверьте значения в полях формы.';
   }
   return 'Сервер не подтвердил запрос. Проверьте подключение и повторите попытку.';
 }

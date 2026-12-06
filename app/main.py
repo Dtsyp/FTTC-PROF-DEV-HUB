@@ -15,6 +15,7 @@ from .auth import auth_router
 from .catalogs import catalog_router
 from .database import database_url
 from .plans import plan_router
+from .projects import project_router
 
 
 class Health(BaseModel):
@@ -52,6 +53,7 @@ def create_app(*, local_login: bool = False) -> FastAPI:
     api.include_router(auth_router(engine))
     api.include_router(access_router(engine))
     api.include_router(plan_router(engine))
+    api.include_router(project_router(engine))
     api.include_router(catalog_router(engine))
 
     static = Path(__file__).parent / "static"
@@ -59,10 +61,13 @@ def create_app(*, local_login: bool = False) -> FastAPI:
     @api.get("/catalogs", include_in_schema=False)
     @api.get("/catalogs/new", include_in_schema=False)
     @api.get("/catalogs/{object_id:uuid}", include_in_schema=False)
-    def catalog_page():
+    @api.get("/projects", include_in_schema=False)
+    @api.get("/projects/new", include_in_schema=False)
+    @api.get("/projects/{object_id:uuid}", include_in_schema=False)
+    def frontend_page():
         entry = static / "catalogs" / "index.html"
         if not entry.is_file():
-            raise HTTPException(503, "Соберите каталог командой npm --prefix frontend run build")
+            raise HTTPException(503, "Соберите клиент командой npm --prefix frontend run build")
         return FileResponse(entry, headers={"Cache-Control": "no-cache"})
 
     api.mount("/", StaticFiles(directory=static, html=True))

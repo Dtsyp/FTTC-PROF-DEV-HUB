@@ -5,9 +5,13 @@ import { CatalogDetail, CatalogList, selectedCatalog } from './Catalog';
 import { catalogNames } from './labels';
 import { ReadError } from './ReadError';
 import { queryClient, useProfile, type Profile } from './session';
+import { ProjectBoard, ProjectDetail, ProjectForm } from './Projects';
 import './style.css';
 
-const route = location.pathname.replace(/^\/catalogs\/?/, '').replace(/\/$/, '');
+const [, section, route = ''] = location.pathname.split('/');
+const projects = section === 'projects';
+const mine = new URLSearchParams(location.search).get('mine') === 'true';
+if (projects) document.title = 'Доска проектов · FTTC PROF DEV HUB';
 
 function Sidebar({ profile }: { profile?: Profile }) {
   return <aside className="sidebar">
@@ -17,10 +21,12 @@ function Sidebar({ profile }: { profile?: Profile }) {
     <nav aria-label="Навигация">
       <a href="/">В кабинет</a>
       {profile && <>
+        <a href="/projects" aria-current={projects && !route && !mine ? 'page' : undefined}>Доска проектов</a>
+        <a href="/projects?mine=true" aria-current={projects && !route && mine ? 'page' : undefined}>Мои проекты</a>
         <span className="nav-heading">Возможности</span>
-        <a href="/catalogs" aria-current={!route && !selectedCatalog ? 'page' : undefined}>Все каталоги</a>
+        <a href="/catalogs" aria-current={!projects && !route && !selectedCatalog ? 'page' : undefined}>Все каталоги</a>
         {Object.entries(catalogNames).map(([kind, name]) => <a key={kind} href={'/catalogs?kind=' + kind}
-          aria-current={!route && selectedCatalog === kind ? 'page' : undefined}>{name}</a>)}
+          aria-current={!projects && !route && selectedCatalog === kind ? 'page' : undefined}>{name}</a>)}
       </>}
     </nav>
     {profile && <div className="identity"><span className="avatar" aria-hidden="true">{profile.display_name.slice(0, 1)}</span>
@@ -28,7 +34,15 @@ function Sidebar({ profile }: { profile?: Profile }) {
   </aside>;
 }
 
-function CatalogApp() {
+function Section() {
+  if (projects) {
+    if (!route) return <ProjectBoard mine={mine} />;
+    return route === 'new' ? <ProjectForm /> : <ProjectDetail id={route} />;
+  }
+  return !route || route === 'new' ? <CatalogList create={route === 'new'} /> : <CatalogDetail id={route} />;
+}
+
+function HubApp() {
   const profile = useProfile();
   return <div className="shell">
     <Sidebar profile={profile.data ?? undefined} />
@@ -36,9 +50,8 @@ function CatalogApp() {
       {profile.isError && <ReadError error={profile.error} retry={() => profile.refetch()} />}
       {profile.isPending ? <p role="status">Проверяем профиль…</p>
         : !profile.data && profile.isError ? null
-        : !profile.data ? <section className="panel"><h1>Требуется вход</h1><p>Войдите в кабинет, чтобы открыть каталоги.</p></section>
-        : !route || route === 'new' ? <CatalogList create={route === 'new'} />
-        : <CatalogDetail id={route} />}
+        : !profile.data ? <section className="panel"><h1>Требуется вход</h1><p>Войдите в кабинет, чтобы открыть раздел.</p></section>
+        : <Section />}
     </main>
   </div>;
 }
@@ -49,6 +62,6 @@ createRoot(document.getElementById('root')!).render(
     borderRadius: 7, fontSize: 15, fontFamily: 'Inter, system-ui, sans-serif',
     controlHeight: 39,
   } }}>
-    <QueryClientProvider client={queryClient}><CatalogApp /></QueryClientProvider>
+    <QueryClientProvider client={queryClient}><HubApp /></QueryClientProvider>
   </ConfigProvider>,
 );

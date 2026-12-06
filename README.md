@@ -181,6 +181,50 @@ rm "$jar"
 
 Чтобы остановить демонстрацию с сохранением данных, в **Windows PowerShell 5.1** выполните `Stop-Process -Id $api.Id`, в **WSL/zsh** — `kill "$api_pid"`. Затем в том же терминале выполните `docker compose down`.
 
+### Доска проектов
+
+Для запуска из чистой копии нужны Python 3.13, Node.js 24 LTS с npm, Docker Compose v2 и свободные порты 55435 и 8000. Выполните команды из корня репозитория. Для приёмки PR до слияния выберите ветку `feature/35-project-board`. Проект Compose `fttc-projects-35` хранит данные доски в собственном томе.
+
+**Windows PowerShell 5.1**
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+Copy-Item .env.example .env
+$env:COMPOSE_PROJECT_NAME = 'fttc-projects-35'
+$env:FTTC_DB_NAME = 'fttc_test'
+$env:FTTC_DB_PORT = '55435'
+docker compose up -d --wait db
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m app.seed local-login.example.toml
+npm.cmd --prefix frontend ci
+npm.cmd --prefix frontend run build
+.\.venv\Scripts\python.exe -m app local-login.example.toml
+```
+
+**WSL / zsh**
+
+```sh
+python3.13 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+cp .env.example .env
+export COMPOSE_PROJECT_NAME=fttc-projects-35 FTTC_DB_NAME=fttc_test FTTC_DB_PORT=55435
+docker compose up -d --wait db
+python -m alembic upgrade head
+python -m app.seed local-login.example.toml
+npm --prefix frontend ci
+npm --prefix frontend run build
+python -m app local-login.example.toml
+```
+
+1. Откройте [кабинет](http://127.0.0.1:8000/), нажмите «Войти как преподаватель» и проверьте имя «Преподаватель А». Через «Доска проектов» → «Создать проект» введите название, описание и ссылку, например `https://example.org/?contact=teacher-a`. Сохраните черновик, скопируйте адрес карточки, отредактируйте её. Черновик также доступен через «Мои проекты».
+2. В приватном окне войдите под профилем преподавателя Б. До публикации доска не содержит проект, а по скопированной ссылке отображается «Проект недоступен». Опубликуйте проект в окне А. В окне Б обновите доску, откройте карточку и нажмите «Связаться с автором». Ссылка откроется в новой вкладке.
+3. Оставьте карточку открытой у Б. У А нажмите «Снять с публикации». У Б нажмите «Обновить» на карточке и вернитесь на доску. Название, описание и контакт исчезнут. У А карточка остаётся доступной по прежнему адресу. Измените и опубликуйте её ещё раз, затем обновите страницу у Б.
+4. Если две формы автора открыты одновременно, сохранение устаревшей версии покажет конфликт и оставит введённый текст для сравнения. Для завершения работы нажмите Ctrl+C и выполните `docker compose down` из того же терминала. Том сохранится для следующего запуска.
+
+При переходе с #31 прежние UUID, автор, название и публикация сохраняются. Карточка с неизвестными описанием и контактом показывает это явно. Автор может дополнить оба поля одним сохранением или снять проект с публикации и заполнить черновик в несколько шагов. Для повторной публикации нужны все поля.
+
 ### Каталоги пилота
 
 Для сборки нужны Node.js 24 LTS и npm. Выполняйте команды из корня чистой копии. Ниже для каталогов выделены собственный проект Compose и порт 55436. В них можно оставлять свои синтетические карточки между запусками.
@@ -289,7 +333,7 @@ python -m app local-login.example.toml
 
 ## Дизайн
 
-Новые экраны кабинета разрабатываем на **React + TypeScript + Ant Design**. [Каталоги](#каталоги-пилота) работают на этом стеке. Вход, профиль и ИПР пока открываются в исходном кабинете. [ADR-0005. Стек фронтенда и перенос кабинета](docs/adr/0005-frontend-stack.md)
+Новые экраны кабинета разрабатываем на **React + TypeScript + Ant Design**. [Каталоги](#каталоги-пилота) и [доска проектов](#доска-проектов) работают на этом стеке. Вход, профиль и ИПР пока открываются в исходном кабинете. [ADR-0005. Стек фронтенда и перенос кабинета](docs/adr/0005-frontend-stack.md)
 
 Макеты каталогов и модерации лежат в [Figma](https://www.figma.com/design/ZYipM6JfUBgHkcW3BOldMq). Правки обсуждаем комментариями прямо на нужном экране.
 
