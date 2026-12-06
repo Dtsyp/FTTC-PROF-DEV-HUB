@@ -56,6 +56,8 @@ jobs:
         run: |
           python tests/contracts/catalog/test_catalog.py -v
           python -m unittest discover -s tests/catalogs -v
+      - name: Verify project drafts, publication and owner access in Chromium
+        run: python -m unittest discover -s tests/projects -v
       - name: Connect as the app and apply the next revision
         run: |
           docker compose exec -T db sh -ec 'PGPASSWORD="$FTTC_APP_PASSWORD" psql -X -h 127.0.0.1 -U fttc_app -d "$POSTGRES_DB" -c "SELECT current_database(), current_user"'

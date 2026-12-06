@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, HttpUrl, StringConstraints, m
 from sqlalchemy import Engine
 from sqlalchemy.exc import IntegrityError
 
-from .auth import require_local_action
+from .auth import EDIT_HEADER, edit_action
 from .scope import SessionQuery, session_query
 
 
@@ -85,15 +85,6 @@ DETAIL = f"""
     JOIN hub.catalog_cards item ON {VISIBLE} AND item.id = :id
 """
 EDITOR = "actor JOIN hub.catalog_editors editor ON editor.profile_id = actor.id"
-
-
-def edit_action(request: Request):
-    require_local_action(request, "edit")
-
-
-# The Origin check and missing-header 403 match the established #31 PATCH route.
-EDIT_HEADER = {"parameters": [{"name": "X-FTTC-Action", "in": "header", "required": True,
-                               "schema": {"type": "string", "enum": ["edit"]}}]}
 
 
 def write_card(query: SessionQuery, statement: str, **params):

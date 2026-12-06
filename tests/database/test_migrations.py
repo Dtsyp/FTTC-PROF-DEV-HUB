@@ -63,6 +63,11 @@ class MigrationTest(unittest.TestCase):
                 INSERT INTO hub.catalog_cards (title) VALUES ('SYN-LEGACY-CARD') RETURNING id
             """))
             conn.execute(text("INSERT INTO hub.catalog_editors VALUES (:profile)"), {"profile": profile})
+            old_projects = conn.execute(text("""
+                INSERT INTO hub.projects (author_id, title, published)
+                VALUES (:id, repeat('Я', 301), true), (:id, 'SYN-DRAFT', false)
+                RETURNING id, author_id, title, published
+            """), {"id": profile}).all()
             originals = conn.execute(text("""
                 INSERT INTO hub.plans (owner_id, goal) VALUES (:id, 'SYN-FIRST'), (:id, 'SYN-SECOND')
                 RETURNING id, owner_id, goal
@@ -85,6 +90,13 @@ class MigrationTest(unittest.TestCase):
                 SELECT id, owner_id, goal FROM hub.plans WHERE start_year IS NULL
             """)).all(), originals)
             self.assertEqual(conn.scalar(text("SELECT count(*) FROM hub.tracks")), 4)
+            self.assertCountEqual(conn.execute(text("""
+                SELECT id, author_id, title, published FROM hub.projects
+                WHERE version = 1 AND description IS NULL AND contact_url IS NULL
+            """)).all(), old_projects)
+            self.assertTrue(conn.scalar(text("""
+                SELECT has_column_privilege('hub.projects', 'published', 'UPDATE')
+            """)))
             values = conn.scalars(text("SELECT value FROM hub.migration_probe")).all()
             self.assertEqual(values, ["synthetic-check-27"])
             privileges = conn.execute(text("""
@@ -113,7 +125,12 @@ class MigrationTest(unittest.TestCase):
             "INSERT INTO hub.catalog_cards (title, version) VALUES ('SYN', 42)",
             "DELETE FROM hub.catalog_cards",
             "DELETE FROM hub.catalog_editors",
-            "UPDATE hub.projects SET published = true",
+            "UPDATE hub.projects SET id = id",
+            "UPDATE hub.projects SET author_id = author_id",
+            "DELETE FROM hub.projects",
+            "INSERT INTO hub.projects (published) VALUES (true)",
+            "INSERT INTO hub.projects (version) VALUES (42)",
+            "INSERT INTO hub.projects (id) VALUES (gen_random_uuid())",
             "UPDATE hub.supervision SET supervisor_id = employee_id",
             "INSERT INTO hub.meeting_comment_readers DEFAULT VALUES",
             "INSERT INTO hub.catalog_editors DEFAULT VALUES",
@@ -123,6 +140,26 @@ class MigrationTest(unittest.TestCase):
                     conn.execute(text(statement))
                 self.assertIsInstance(denied.exception.orig, InsufficientPrivilege)
                 self.assertEqual(denied.exception.orig.sqlstate, "42501")
+
+        # A populated #35 draft cannot be downgraded without losing its contact.
+        with app.begin() as conn:
+            conn.execute(text("""
+                UPDATE hub.projects SET contact_url = 'https://example.invalid/contact' WHERE NOT published
+            """))
+        failed = subprocess.run([sys.executable, "-m", "alembic", "downgrade", "0005_pilot_catalogs"],
+                                capture_output=True, text=True)
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn("Downgrade would discard project data", failed.stderr)
+        alembic("current", "--check-heads")
+        with migrator.begin() as conn:
+            conn.execute(text("DELETE FROM hub.projects WHERE author_id = :id"), {"id": profile})
+        alembic("downgrade", "0005_pilot_catalogs")
+        with app.connect() as conn:
+            self.assertFalse(conn.scalar(text("""
+                SELECT has_column_privilege('hub.projects', 'published', 'UPDATE')
+                    OR has_column_privilege('hub.projects', 'title', 'UPDATE')
+                    OR has_column_privilege('hub.projects', 'author_id', 'INSERT')
+            """)))
 
         # The #33 downgrade must restore exactly the #31 permissions. Refuse to
         # discard even unpublished data written after the upgrade.

@@ -75,3 +75,7 @@ dd { margin: .3rem 0 0; font-size: 1rem; line-height: 1.55; overflow-wrap: anywh
   .filter-panel, .list-card, .detail-grid, .date-inputs { grid-template-columns: minmax(0, 1fr); }
   .date-summary { border-left: 0; padding-left: 0; }
 }
+.project-detail { max-width: 55rem; }
+.project-detail h2 { margin: 1.4rem 0 .5rem; }
+.project-description { white-space: pre-wrap; overflow-wrap: anywhere; }
+.project-actions { border-top: 1px solid #e4e6ed; padding-top: 1rem; margin-top: 1.65rem; }

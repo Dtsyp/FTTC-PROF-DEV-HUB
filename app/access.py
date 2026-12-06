@@ -20,10 +20,6 @@ COMMENTS = f"""
     JOIN hub.meeting_comment_readers g ON g.reader_id = actor.id
     WHERE item.employee_id IN ({SUPERVISED}) AND g.meeting_id = item.id
 """
-PROJECTS = """
-    SELECT item.id, item.title FROM hub.projects item CROSS JOIN actor
-    WHERE item.published
-"""
 
 
 def access_router(engine: Engine | None) -> APIRouter:
@@ -44,6 +40,5 @@ def access_router(engine: Engine | None) -> APIRouter:
 
     read_routes("/employees", EMPLOYEES)
     read_routes("/meeting-comments", COMMENTS)
-    read_routes("/projects", PROJECTS)
 
     return router

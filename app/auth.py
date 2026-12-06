@@ -45,6 +45,15 @@ def require_local_action(request: Request, action: str) -> None:
         raise HTTPException(403, "Изменяющий запрос отклонён")
 
 
+def edit_action(request: Request):
+    require_local_action(request, "edit")
+
+
+# The Origin check and missing-header 403 match the established #31 PATCH route.
+EDIT_HEADER = {"parameters": [{"name": "X-FTTC-Action", "in": "header", "required": True,
+                               "schema": {"type": "string", "enum": ["edit"]}}]}
+
+
 def auth_router(engine: Engine | None) -> APIRouter:
     router = APIRouter(prefix="/api")
 
