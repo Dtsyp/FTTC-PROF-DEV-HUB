@@ -6,6 +6,13 @@
 
 [Архитектурная приёмка](docs/architecture/acceptance.md) · [Требования ИТМО и расхождения](docs/architecture/requirements-trace.md) · [План команды](docs/architecture/delivery.md) · [Backlog по требованиям](docs/architecture/backlog.md).
 
+## Дизайн
+
+Макеты каталогов и модерации лежат в [Figma](https://www.figma.com/design/ZYipM6JfUBgHkcW3BOldMq). Правки обсуждаем комментариями прямо на нужном экране.
+
+- **Преподаватель** видит только опубликованные карточки. Он ищет возможности по названию, фильтрует их по типу, треку и датам, открывает карточку со всеми полями и сроками и отмечает «Интересно» или «Запланировать». Экраны: [каталог](https://www.figma.com/design/ZYipM6JfUBgHkcW3BOldMq?node-id=3-2) · [внутренняя карточка](https://www.figma.com/design/ZYipM6JfUBgHkcW3BOldMq?node-id=3-175) · [внешнее мероприятие](https://www.figma.com/design/ZYipM6JfUBgHkcW3BOldMq?node-id=4-60).
+- **Модератору** доступна очередь карточек с полнотой и причинами. Он дополняет неизвестные поля с указанием основания, выбирает вариант при конфликте источников и видит карточки, которые ждут решения о применимости поля (#24). Пока у карточки есть причины, передать её на публикацию нельзя. Экраны: [очередь](https://www.figma.com/design/ZYipM6JfUBgHkcW3BOldMq?node-id=4-236) · [неполная карточка](https://www.figma.com/design/ZYipM6JfUBgHkcW3BOldMq?node-id=5-120) · [конфликт источников](https://www.figma.com/design/ZYipM6JfUBgHkcW3BOldMq?node-id=6-151) · [неприменимое поле](https://www.figma.com/design/ZYipM6JfUBgHkcW3BOldMq?node-id=7-182).
+
 ## Как начать работу над задачей
 
 1. Выбери задачу в [GitHub Issues](https://github.com/Dtsyp/FTTC-PROF-DEV-HUB/issues). Порядок работы с задачами, ветками и PR описан в [CONTRIBUTING.md](CONTRIBUTING.md).
