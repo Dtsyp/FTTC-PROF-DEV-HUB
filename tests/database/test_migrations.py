@@ -28,7 +28,11 @@ class MigrationTest(unittest.TestCase):
             self.assertIsNone(conn.scalar(text("SELECT to_regnamespace('hub')")))
             self.assertIsNone(conn.scalar(text("SELECT to_regclass('public.alembic_version')")))
 
+        # A new install reaches head directly. Recreate the predecessor from #27
+        # to exercise the upgrade with a pre-existing module table and data.
         alembic("upgrade", "head")
+        alembic("current", "--check-heads")
+        alembic("downgrade", "0001_hub")
         with migrator.begin() as conn:
             conn.execute(text("CREATE TABLE hub.migration_probe (value text PRIMARY KEY)"))
             conn.execute(text("GRANT INSERT, SELECT ON hub.migration_probe TO fttc_app"))
@@ -43,6 +47,7 @@ class MigrationTest(unittest.TestCase):
 
         alembic("upgrade", "head")
         alembic("current", "--check-heads")
+        alembic("upgrade", "head")
         with app.connect() as conn:
             values = conn.scalars(text("SELECT value FROM hub.migration_probe")).all()
             self.assertEqual(values, ["synthetic-check-27"])
@@ -57,6 +62,10 @@ class MigrationTest(unittest.TestCase):
         for statement in (
             "ALTER TABLE hub.migration_probe ADD COLUMN forbidden integer",
             "DELETE FROM public.alembic_version",
+            "UPDATE hub.profiles SET active = false",
+            "DELETE FROM hub.profiles",
+            "INSERT INTO hub.profiles DEFAULT VALUES",
+            "UPDATE hub.sessions SET expires_at = now()",
         ):
             with self.subTest(statement=statement):
                 with self.assertRaises(ProgrammingError) as denied, app.begin() as conn:
