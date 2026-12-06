@@ -1,5 +1,6 @@
 import subprocess
 import sys
+import time
 import unittest
 
 from psycopg.errors import InsufficientPrivilege
@@ -56,6 +57,13 @@ class MigrationTest(unittest.TestCase):
                 INSERT INTO hub.sessions VALUES (:digest, :id, now() + interval '1 hour')
             """), {"digest": bytes(32), "id": profile})
 
+        alembic("upgrade", "0003_object_access")
+        with migrator.begin() as conn:
+            originals = conn.execute(text("""
+                INSERT INTO hub.plans (owner_id, goal) VALUES (:id, 'SYN-FIRST'), (:id, 'SYN-SECOND')
+                RETURNING id, owner_id, goal
+            """), {"id": profile}).all()
+
         alembic("upgrade", "head")
         alembic("current", "--check-heads")
         alembic("upgrade", "head")
@@ -64,6 +72,10 @@ class MigrationTest(unittest.TestCase):
                 SELECT p.id FROM hub.profiles p JOIN hub.sessions s ON s.profile_id = p.id
                 WHERE s.token_hash = :digest AND p.subject = 'migration-probe'
             """), {"digest": bytes(32)}), profile)
+            self.assertCountEqual(conn.execute(text("""
+                SELECT id, owner_id, goal FROM hub.plans WHERE start_year IS NULL
+            """)).all(), originals)
+            self.assertEqual(conn.scalar(text("SELECT count(*) FROM hub.tracks")), 4)
             values = conn.scalars(text("SELECT value FROM hub.migration_probe")).all()
             self.assertEqual(values, ["synthetic-check-27"])
             privileges = conn.execute(text("""
@@ -82,6 +94,10 @@ class MigrationTest(unittest.TestCase):
             "INSERT INTO hub.profiles DEFAULT VALUES",
             "UPDATE hub.sessions SET expires_at = now()",
             "UPDATE hub.plans SET owner_id = owner_id",
+            "UPDATE hub.plans SET start_year = NULL",
+            "DELETE FROM hub.tracks",
+            "UPDATE hub.plan_activities SET plan_id = plan_id",
+            "DELETE FROM hub.plan_activities",
             "UPDATE hub.catalog_cards SET id = id",
             "UPDATE hub.projects SET published = true",
             "UPDATE hub.supervision SET supervisor_id = employee_id",
@@ -93,3 +109,44 @@ class MigrationTest(unittest.TestCase):
                     conn.execute(text(statement))
                 self.assertIsInstance(denied.exception.orig, InsufficientPrivilege)
                 self.assertEqual(denied.exception.orig.sqlstate, "42501")
+
+        self.check_concurrent_downgrade(app, migrator, profile)
+
+    def check_concurrent_downgrade(self, app, migrator, profile):
+        # Hold the first year's insert open until Alembic is waiting for this writer.
+        with app.begin() as writer, migrator.connect() as observer:
+            pid = writer.scalar(text("SELECT pg_backend_pid()"))
+            plan = writer.scalar(text("""
+                INSERT INTO hub.plans (owner_id, start_year, goal)
+                VALUES (:owner, 2024, 'SYN-DOWNGRADE') RETURNING id
+            """), {"owner": profile})
+            writer.execute(text("""
+                INSERT INTO hub.plan_tracks VALUES (:id, 'extra_1')
+            """), {"id": plan})
+            activity = writer.scalar(text("""
+                INSERT INTO hub.plan_activities (plan_id, track, kind, title, due_date)
+                VALUES (:id, 'extra_1', 'training', 'SYN-TRAINING', '2025-02-01') RETURNING id
+            """), {"id": plan})
+            writer.execute(text("UPDATE hub.plan_activities SET result = 'SYN-FACT' WHERE id = :id"),
+                           {"id": activity})
+            process = subprocess.Popen([sys.executable, "-m", "alembic", "downgrade", "0003_object_access"],
+                                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            self.addCleanup(process.wait, timeout=10)
+            self.addCleanup(process.kill)
+            deadline = time.monotonic() + 15
+            while not observer.scalar(text("""
+                SELECT EXISTS (SELECT FROM pg_stat_activity WHERE :pid = ANY(pg_blocking_pids(pid)))
+            """), {"pid": pid}):
+                observer.commit()  # Discard the cached pg_stat_activity snapshot before polling again.
+                if process.poll() is not None or time.monotonic() >= deadline:
+                    self.fail("Downgrade did not wait for the uncommitted annual plan")
+                time.sleep(0.05)
+        output, _ = process.communicate(timeout=15)
+        self.assertNotEqual(process.returncode, 0)
+        self.assertIn("Downgrade would discard annual plan data", output)
+        alembic("current", "--check-heads")
+        with app.connect() as conn:
+            self.assertEqual(conn.execute(text("""
+                SELECT p.start_year, a.result FROM hub.plans p
+                JOIN hub.plan_activities a ON a.plan_id = p.id WHERE p.id = :plan AND a.id = :activity
+            """), {"plan": plan, "activity": activity}).one(), (2024, "SYN-FACT"))

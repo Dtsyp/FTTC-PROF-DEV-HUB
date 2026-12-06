@@ -35,3 +35,39 @@ section + section { margin-top: 1rem; }
 #profile-name { font-size: 1.15rem; font-weight: 650; overflow-wrap: anywhere; }
 #local-login:not([hidden]) { display: flex; flex-wrap: wrap; gap: .65rem; }
 #profile-message:empty { display: none; }
+
+#plans form:not([hidden]), #plans fieldset, #activity-list, .activity {
+  display: grid;
+  gap: .75rem;
+}
+#plans [hidden] { display: none; }
+#plans form, #plan-library, #activity-list, #plan-detail { margin-top: 1rem; }
+#plans fieldset { margin: 0; padding: 1rem; border: 1px solid #c5d2dc; border-radius: .5rem; }
+#plans legend, #plans h4 { font-weight: 650; }
+#plans h3 { font-size: 1.45rem; margin: 1rem 0 .25rem; }
+#plans h4 { margin: 1.25rem 0 .5rem; font-size: 1.05rem; }
+#plan-owner, #plan-message, .hint { color: #465d70; }
+#plan-owner, #plans .hint { margin: .25rem 0; }
+#plans .hint { font-size: .9rem; }
+#plans label { display: grid; gap: .28rem; }
+#plans input:not([type=checkbox]), #plans select {
+  border: 1px solid #859aab; padding: .55rem; border-radius: .3rem; font: inherit;
+  background: white; min-width: 0; width: 100%; color: inherit;
+}
+#plans form.plan-row:not([hidden]) { grid-template-columns: minmax(8rem, 1fr) auto; align-items: end; }
+#plans .plan-grid { grid-template-columns: 1fr 1fr; }
+#plans .plan-grid h4, #plans .plan-grid button { grid-column: 1 / -1; }
+#plans button { justify-self: start; }
+#track-options, #plan-library nav { display: flex; gap: .6rem 1rem; flex-wrap: wrap; }
+#track-options label { display: flex; align-items: center; }
+#plan-library nav { align-items: baseline; padding: .6rem 0; border-bottom: 1px solid #d6dfe7; }
+#plan-library nav a { color: #194d78; }
+#plan-library summary { cursor: pointer; }
+#plan-library details a { display: block; margin: .3rem 0; }
+.activity { padding: 1rem; background: #f4f7fa; border-radius: .45rem; gap: .35rem; overflow-wrap: anywhere; }
+.activity p { margin: .25rem 0; }
+.activity .done { color: #17604c; }
+#plan-message:empty, #plan-goal:empty { display: none; }
+@media (max-width: 560px) {
+  #plans form.plan-row:not([hidden]), #plans .plan-grid { grid-template-columns: 1fr; }
+}
