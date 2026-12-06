@@ -120,6 +120,67 @@ docker compose down -v
 
 Тесты сессий сами запускают кабинеты на портах 18029 и 18030 с общей тестовой БД. Они проверяют выход с повтором прежней cookie, одновременный доступ второго пользователя, деактивацию, срок действия и прямой POST тестового входа в пилотном режиме.
 
+### Объектный доступ на тестовой БД
+
+Выполняйте из корня чистой копии. Понадобятся PostgreSQL 17 через Docker Compose v2, Python 3.13, свободные порты 55433 и 8000. Для демонстрации выделен отдельный проект Compose `fttc-access-31` с базой `fttc_test`. При повторе используйте ту же копию и терминал.
+
+**Windows PowerShell 5.1.** Если команда `py` отсутствует, а Python 3.13 доступен как `python`, используйте `python -m venv .venv` в первой строке.
+
+```powershell
+py -3.13 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+Copy-Item .env.example .env
+$env:COMPOSE_PROJECT_NAME = 'fttc-access-31'
+$env:FTTC_DB_NAME = 'fttc_test'
+$env:FTTC_DB_PORT = '55433'
+docker compose up -d --wait db
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m app.access_fixtures local-login.example.toml reset
+$api = Start-Process -FilePath .\.venv\Scripts\python.exe -ArgumentList '-m','app','local-login.example.toml' -PassThru
+```
+
+**WSL/zsh.**
+
+```zsh
+python3.13 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+cp .env.example .env
+export COMPOSE_PROJECT_NAME=fttc-access-31 FTTC_DB_NAME=fttc_test FTTC_DB_PORT=55433
+docker compose up -d --wait db
+python -m alembic upgrade head
+python -m app.access_fixtures local-login.example.toml reset
+python -m app local-login.example.toml &
+api_pid=$!
+```
+
+**Отзыв доступа в открытой сессии.**
+
+1. В [кабинете](http://127.0.0.1:8000/) войдите как руководитель. В двух вкладках того же окна вставьте адреса непосредственно в адресную строку: `http://127.0.0.1:8000/api/employees` и `http://127.0.0.1:8000/api/meeting-comments/00000031-0000-4000-8000-000000000002`. При переходе по ссылке с GitHub браузер с cookie `SameSite=Strict` может вернуть 401. В списке есть `SYN-PROFILE-A`, в комментарии — `SYN-COMMENT-ARCHIVE`.
+2. В том же терминале передайте сотрудника второму руководителю. В Windows PowerShell 5.1 выполните `.\.venv\Scripts\python.exe -m app.access_fixtures local-login.example.toml transfer`. В WSL/zsh — `python -m app.access_fixtures local-login.example.toml transfer`.
+3. Обновите обе вкладки. Список вернёт `{"items":[],"total":0}`, архивная ссылка — HTTP 404. Введите `http://127.0.0.1:8000/api/me` в адресную строку. Собственный профиль по-прежнему возвращает HTTP 200 и `SYN-PROFILE-SUP-A`.
+
+Для проверки второго руководителя в WSL/zsh после этих шагов используйте отдельную cookie. Первый запрос к архиву даст 404, запрос после выдачи допуска — 200.
+
+```zsh
+jar=$(mktemp)
+api=http://127.0.0.1:8000/api
+curl -fsS -c "$jar" -H 'Content-Type: application/json' -H 'X-FTTC-Action: session' \
+  -d '{"account":"supervisor-b"}' "$api/auth/local-login"
+curl -fsS -b "$jar" "$api/employees"
+archive="$api/meeting-comments/00000031-0000-4000-8000-000000000002"
+curl -sS -b "$jar" -w '\nHTTP %{http_code}\n' "$archive"
+python -m app.access_fixtures local-login.example.toml grant-archive
+curl -sS -b "$jar" -w '\nHTTP %{http_code}\n' "$archive"
+rm "$jar"
+```
+
+`app.seed` добавляет недостающие тестовые профили и сохраняет UUID, активность, сессии и выданные права. Команда `app.access_fixtures ... reset` явно возвращает демонстрационные объекты и права в исходное состояние внутри `fttc_test`. `transfer` меняет только назначение, `grant-archive` даёт второму руководителю допуск на архивную встречу, `unpublish` снимает тестовый проект с публикации. Команды подготовки используют `fttc_migrator`, приложение — `fttc_app`. Маршруты входа в дополнительные профили работают только с конфигурацией `local-synthetic`.
+
+Полный набор проверок запускается на подготовленной БД. В **WSL/zsh** выполните `python -m pip install -r tests/web/requirements.txt`, затем `python -m unittest discover -s tests/access -v`. В **Windows PowerShell 5.1** для обеих команд используйте `.\.venv\Scripts\python.exe` вместо `python`. Тест поднимает FastAPI на портах 18031 и 18032, проверяет также свой и чужой ИПР, снятие публикации и изменение карточки с правом редактора и после его отзыва.
+
+Чтобы остановить демонстрацию с сохранением данных, в **Windows PowerShell 5.1** выполните `Stop-Process -Id $api.Id`, в **WSL/zsh** — `kill "$api_pid"`. Затем в том же терминале выполните `docker compose down`.
+
 ### Браузерный тест из CI
 
 Оставьте приложение запущенным с настройками из примера. Во втором терминале из корня репозитория выполните команды ниже. В PowerShell вместо `.venv/bin/python` используйте `.\.venv\Scripts\python.exe`.
