@@ -36,6 +36,10 @@ async function loadProfile() {
       document.dispatchEvent(new CustomEvent("profilechange", {detail: profile}));
       return;
     }
+    if (response.headers.get("X-FTTC-Demo-Login") === "required") {
+      location.reload();
+      return;
+    }
     if (response.status !== 401) throw new Error();
     const options = await fetch("/api/auth/options", { cache: "no-store", signal: AbortSignal.timeout(profileTimeoutMs) });
     if (!options.ok) throw new Error();

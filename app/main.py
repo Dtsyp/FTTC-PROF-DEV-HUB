@@ -48,6 +48,8 @@ def create_app(*, local_login: bool = False, demo_url: URL | None = None,
 
     api = FastAPI(title="FTTC PROF DEV HUB", lifespan=lifespan)
     api.state.public_origin = public_origin
+    if demo_url is not None:
+        api.state.demo_engine = engine
     if local_login:
         api.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
@@ -66,7 +68,7 @@ def create_app(*, local_login: bool = False, demo_url: URL | None = None,
     async def health() -> Health:
         return Health(status="ok")
 
-    api.include_router(auth_router(engine))
+    api.include_router(auth_router(engine, local_login=local_login))
     api.include_router(access_router(engine))
     api.include_router(plan_router(engine))
     api.include_router(meeting_router(engine))

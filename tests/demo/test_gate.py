@@ -15,6 +15,7 @@ import threading
 import time
 import unittest
 from unittest.mock import patch
+from urllib.parse import urlencode
 from uuid import uuid4
 
 from dotenv import dotenv_values
@@ -116,19 +117,55 @@ class DemoGateTest(unittest.TestCase):
                     with self.subTest(path=path, has_password=password is not None):
                         status, headers, body = self.request(path, password=password)
                         self.assertEqual(status, 401)
-                        self.assertIn("Basic", headers["WWW-Authenticate"])
+                        self.assertNotIn("WWW-Authenticate", headers)
                         self.assertIn("no-store", headers["Cache-Control"])
                         self.assertFalse(body)
             self.assertEqual(self.request("/", password=self.password, headers={"Host": "other.example.test"})[0], 400)
-            session_headers = {"X-FTTC-Action": "session", "Content-Type": "application/json"}
-            for origin, status in (("https://other.example.test", 403), (ORIGIN, 204)):
-                result, headers, _ = self.request("/api/auth/local-login", password=self.password, method="POST",
-                    headers=session_headers | {"Origin": origin, "X-Forwarded-Host": "other.example.test"},
-                    body=json.dumps({"account": "teacher-a"}))
-                self.assertEqual(result, status)
-                if status == 204:
-                    self.assertIn("Secure", headers["Set-Cookie"])
-                    self.assertIn("HttpOnly", headers["Set-Cookie"])
+            self.assertEqual(self.request("/api/me", password=self.password)[0], 401)
+            status, headers, body = self.request("/meetings/" + direct, headers={"Accept": "text/html"})
+            self.assertEqual(status, 401)
+            self.assertIn("Вход в кабинет".encode(), body)
+            self.assertNotIn("WWW-Authenticate", headers)
+            self.assertEqual(self.request("/login")[0], 200)
+            form = {"account": "teacher-a", "password": self.password}
+            headers = {"Content-Type": "application/x-www-form-urlencoded"}
+            for origin in (None, "null", "https://other.example.test"):
+                supplied = headers | ({"Origin": origin} if origin else {})
+                self.assertEqual(self.request("/", method="POST", headers=supplied, body=urlencode(form))[0], 403)
+            headers["Origin"] = ORIGIN
+            for changes, wanted in (({"password": "wrong"}, 401), ({"account": "unknown"}, 400),
+                                    ({"password": "a" * 4097}, 413)):
+                status, failed_headers, _ = self.request("/", method="POST", headers=headers, body=urlencode(form | changes))
+                self.assertEqual(status, wanted)
+                self.assertNotIn("Set-Cookie", failed_headers)
+                self.assertNotIn("WWW-Authenticate", failed_headers)
+            status, success, _ = self.request("/meetings/" + direct + "?view=1", method="POST",
+                                              headers=headers, body=urlencode(form))
+            self.assertEqual(status, 303)
+            self.assertEqual(success["Location"], ORIGIN + "/meetings/" + direct + "?view=1")
+            cookie = success["Set-Cookie"]
+            for assertion in ("__Host-fttc_demo_session=", "Secure", "HttpOnly", "Path=/", "SameSite=strict"):
+                self.assertIn(assertion, cookie)
+            authenticated = {"Cookie": cookie.split(";")[0]}
+            current = self.request("/api/me", headers=authenticated)
+            self.assertEqual(current[0], 200)
+            self.assertEqual(json.loads(self.request("/api/auth/options", headers=authenticated)[2]), {"local_login": False})
+            switch = authenticated | {"Origin": ORIGIN, "X-FTTC-Action": "session", "Content-Type": "application/json"}
+            status, denied_headers, _ = self.request("/api/auth/local-login", method="POST", headers=switch,
+                                                      body=json.dumps({"account": "supervisor-a"}))
+            self.assertIn(status, (404, 405))
+            self.assertNotIn("Set-Cookie", denied_headers)
+            self.assertEqual(self.request("/api/me", headers=authenticated)[2], current[2])
+            logout = authenticated | {"Origin": ORIGIN, "X-FTTC-Action": "session"}
+            self.assertEqual(self.request("/api/auth/logout", method="POST", headers=logout)[0], 204)
+            self.assertEqual(self.request("/api/me", headers=authenticated)[0], 401)
+            self.assertEqual(self.request("/profile.js", headers=authenticated)[0], 401)
+            self.assertEqual(self.request("/api/auth/local-login", method="POST", headers=logout)[0], 401)
+
+    def sign_in(self, page, account):
+        page.get_by_label("Профиль", exact=True).select_option(account)
+        page.get_by_label("Демопароль", exact=True).fill(self.password)
+        page.get_by_role("button", name="Войти в кабинет").click()
 
     @contextmanager
     def browser(self, playwright):
@@ -136,8 +173,7 @@ class DemoGateTest(unittest.TestCase):
         browser = playwright.chromium.launch(args=["--no-proxy-server",
             f"--testing-fixed-https-port={self.port}"])
         try:
-            context = browser.new_context(base_url=ORIGIN, ignore_https_errors=True,
-                http_credentials={"username": "demo", "password": self.password, "origin": ORIGIN})
+            context = browser.new_context(base_url=ORIGIN, ignore_https_errors=True)
             yield context.new_page()
         finally:
             browser.close()
@@ -148,7 +184,7 @@ class DemoGateTest(unittest.TestCase):
         with sync_playwright() as playwright:
             with self.serve("b" * 40), self.browser(playwright) as page:
                 page.goto("/")
-                page.get_by_role("button", name="Войти как руководитель", exact=True).click()
+                self.sign_in(page, "supervisor-a")
                 page.get_by_role("link", name="Встречи 1-на-1", exact=True).click()
                 page.get_by_label("Сотрудник", exact=True).select_option(index=1)
                 page.get_by_label("Учебный год", exact=True).select_option(index=1)
@@ -168,7 +204,10 @@ class DemoGateTest(unittest.TestCase):
             with self.serve("c" * 40), self.browser(playwright) as page:
                 self.assertEqual(json.loads(self.request("/api/demo/version", password=self.password)[2])["sha"], "c" * 40)
                 page.goto("/")
-                page.get_by_role("button", name="Войти как преподаватель", exact=True).click()
+                page.get_by_label("Демопароль").fill("неверный")
+                page.get_by_role("button", name="Войти в кабинет").click()
+                expect(page.get_by_role("alert")).to_contain_text("Неверный демопароль")
+                self.sign_in(page, "teacher-a")
                 expect(page.locator("#profile-name")).to_contain_text("SYN-PROFILE-A")
                 page.goto("/meetings/" + meeting)
                 self.assertEqual(page.evaluate(
@@ -176,9 +215,10 @@ class DemoGateTest(unittest.TestCase):
                 expect(page.get_by_text(private, exact=True)).to_have_count(0)
                 page.goto("/")
                 page.get_by_role("button", name="Выйти", exact=True).click()
-                page.get_by_role("button", name="Войти как руководитель", exact=True).click()
-                expect(page.locator("#profile-name")).to_contain_text("SYN-PROFILE-SUP-A")
+                expect(page.get_by_role("heading", name="Вход в кабинет")).to_be_visible()
                 page.goto("/meetings/" + meeting)
+                self.sign_in(page, "supervisor-a")
+                expect(page).to_have_url(ORIGIN + "/meetings/" + meeting)
                 expect(page.get_by_text(agreed, exact=True)).to_be_visible()
                 expect(page.get_by_text(private, exact=True)).to_be_visible()
                 self.assertEqual(page.evaluate(
