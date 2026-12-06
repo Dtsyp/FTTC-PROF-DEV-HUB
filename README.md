@@ -181,6 +181,54 @@ rm "$jar"
 
 Чтобы остановить демонстрацию с сохранением данных, в **Windows PowerShell 5.1** выполните `Stop-Process -Id $api.Id`, в **WSL/zsh** — `kill "$api_pid"`. Затем в том же терминале выполните `docker compose down`.
 
+### Каталоги пилота
+
+Для сборки нужны Node.js 24 LTS и npm. Выполняйте команды из корня чистой копии. Ниже для каталогов выделены собственный проект Compose и порт 55436. В них можно оставлять свои синтетические карточки между запусками.
+
+**Windows PowerShell 5.1** (команда `python` должна запускать Python 3.13, проверить можно через `python --version`).
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+Copy-Item .env.example .env
+$env:COMPOSE_PROJECT_NAME = 'fttc-catalogs-36'
+$env:FTTC_DB_NAME = 'fttc_test'
+$env:FTTC_DB_PORT = '55436'
+docker compose up -d --wait db
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m app.seed local-login.example.toml --grant-catalog-editor
+npm.cmd --prefix frontend ci
+npm.cmd --prefix frontend run build
+.\.venv\Scripts\python.exe -m app local-login.example.toml
+```
+
+**WSL / zsh**
+
+```sh
+python3.13 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+cp .env.example .env
+export COMPOSE_PROJECT_NAME=fttc-catalogs-36 FTTC_DB_NAME=fttc_test FTTC_DB_PORT=55436
+docker compose up -d --wait db
+python -m alembic upgrade head
+python -m app.seed local-login.example.toml --grant-catalog-editor
+npm --prefix frontend ci
+npm --prefix frontend run build
+python -m app local-login.example.toml
+```
+
+1. Откройте [кабинет](http://127.0.0.1:8000/) и войдите как редактор. Перейдите в каталоги. Создайте внутреннюю возможность «Лаборатория обратной связи» и внешнее мероприятие «Форум языковых практик». Введите даты и ссылки на синтетические источники, например `https://training.example.invalid/lab` и `https://forum.example.invalid/annual`. Опубликуйте обе карточки, сохраните адреса.
+2. В приватном окне войдите как преподаватель. Найдите обе карточки и откройте сохранённые ссылки. В каждой карточке видны дата или период и источник. Для неизвестной даты оставьте обе даты пустыми при вводе.
+3. Под редактором перенесите форум на прошедшую дату. Обновите список преподавателя и откройте тот же URL. Затем снимите форум с публикации. У преподавателя он исчезнет из списка, а сохранённая ссылка закроется при повторном чтении. У редактора по этой ссылке останется форма исправления.
+4. Вернитесь в кабинет по ссылке из каталога. Сессия и закладка `/?plan=<UUID>` работают по-прежнему. После остановки приложения выполните `docker compose down` в том же терминале, чтобы сохранить том.
+
+Если два редактора открыли одну версию карточки, второе сохранение после чужой правки вернёт конфликт. Введённый текст остаётся в форме, редактор может сверить и загрузить актуальную версию.
+
+Период включает день окончания. Для однодневного события достаточно даты начала. Граница дня определяется по Москве. Карточки из #31 сохраняют ID, название и выданные права редакторов. Изначально эти карточки видны редактору в черновиках. Для публикации он указывает вид каталога и источник. Обычная команда `app.seed` сохраняет текущие права, а флаг `--grant-catalog-editor` явно выдаёт право локальному тестовому редактору.
+
+После изменения Pydantic-контракта запустите `python -m app.generate_types` из корня с активным Python-окружением и установленными зависимостями frontend. В PowerShell можно вызвать `.\.venv\Scripts\python.exe -m app.generate_types`. Включите изменения `frontend/src/schema.d.ts` в тот же PR. Для проверки каталога на отдельной БД `fttc_test` установите `tests/web/requirements.txt`, выполните `python -m playwright install --only-shell chromium`, соберите клиент и запустите `python -m unittest discover -s tests/catalogs -v`.
+
 ### Годовой ИПР преподавателя
 
 Для демонстрации нужны Python 3.13, Docker Compose v2 и свободные порты 55434 и 8000. Выполните команды из корня чистой копии в отдельном терминале. Проект Compose `fttc-annual-33` создаёт свой том. Если веб-кабинет уже запущен на 8000, остановите его или задайте другой порт в копии `local-login.example.toml`.
@@ -241,7 +289,7 @@ python -m app local-login.example.toml
 
 ## Дизайн
 
-Новые экраны кабинета разрабатываем на **React + TypeScript + Ant Design**. Каталоги станут первым модулем, затем поэтапно перенесём действующие экраны. [ADR-0005. Стек фронтенда и перенос кабинета](docs/adr/0005-frontend-stack.md)
+Новые экраны кабинета разрабатываем на **React + TypeScript + Ant Design**. [Каталоги](#каталоги-пилота) работают на этом стеке. Вход, профиль и ИПР пока открываются в исходном кабинете. [ADR-0005. Стек фронтенда и перенос кабинета](docs/adr/0005-frontend-stack.md)
 
 Макеты каталогов и модерации лежат в [Figma](https://www.figma.com/design/ZYipM6JfUBgHkcW3BOldMq). Правки обсуждаем комментариями прямо на нужном экране.
 

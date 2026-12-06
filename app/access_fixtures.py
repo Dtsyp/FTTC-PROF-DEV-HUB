@@ -44,9 +44,19 @@ def reset(conn: Connection, ids: dict) -> None:
         VALUES (:project, :teacher_a, 'SYN-PROJECT-A', true)
         ON CONFLICT (id) DO UPDATE SET published = true
     """), ids)
-    conn.execute(text("""
-        INSERT INTO hub.catalog_cards (id, title) VALUES (:card, 'SYN-CARD')
-        ON CONFLICT (id) DO UPDATE SET title = excluded.title
+    catalog_reset = "title = excluded.title"
+    # The same demonstration can run from the #31 revision during an upgrade.
+    if conn.scalar(text("""
+        SELECT EXISTS (SELECT FROM information_schema.columns
+                       WHERE table_schema = 'hub' AND table_name = 'catalog_cards' AND column_name = 'version')
+    """)):
+        catalog_reset += """, catalog_kind = NULL, starts_on = NULL, ends_on = NULL,
+            source_url = NULL, published = false, version = card.version + 1
+            WHERE card.title <> excluded.title OR card.catalog_kind IS NOT NULL OR card.starts_on IS NOT NULL
+               OR card.ends_on IS NOT NULL OR card.source_url IS NOT NULL OR card.published"""
+    conn.execute(text(f"""
+        INSERT INTO hub.catalog_cards AS card (id, title) VALUES (:card, 'SYN-CARD')
+        ON CONFLICT (id) DO UPDATE SET {catalog_reset}
     """), ids)
     conn.execute(text("""
         INSERT INTO hub.catalog_editors VALUES (:editor) ON CONFLICT DO NOTHING

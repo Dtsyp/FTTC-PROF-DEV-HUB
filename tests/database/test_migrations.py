@@ -59,6 +59,10 @@ class MigrationTest(unittest.TestCase):
 
         alembic("upgrade", "0003_object_access")
         with migrator.begin() as conn:
+            card = conn.scalar(text("""
+                INSERT INTO hub.catalog_cards (title) VALUES ('SYN-LEGACY-CARD') RETURNING id
+            """))
+            conn.execute(text("INSERT INTO hub.catalog_editors VALUES (:profile)"), {"profile": profile})
             originals = conn.execute(text("""
                 INSERT INTO hub.plans (owner_id, goal) VALUES (:id, 'SYN-FIRST'), (:id, 'SYN-SECOND')
                 RETURNING id, owner_id, goal
@@ -72,6 +76,11 @@ class MigrationTest(unittest.TestCase):
                 SELECT p.id FROM hub.profiles p JOIN hub.sessions s ON s.profile_id = p.id
                 WHERE s.token_hash = :digest AND p.subject = 'migration-probe'
             """), {"digest": bytes(32)}), profile)
+            self.assertEqual(conn.execute(text("""
+                SELECT title, catalog_kind, starts_on, ends_on, source_url, published, version
+                FROM hub.catalog_cards WHERE id = :id
+            """), {"id": card}).one(), ("SYN-LEGACY-CARD", None, None, None, None, False, 1))
+            self.assertEqual(conn.scalar(text("SELECT profile_id FROM hub.catalog_editors")), profile)
             self.assertCountEqual(conn.execute(text("""
                 SELECT id, owner_id, goal FROM hub.plans WHERE start_year IS NULL
             """)).all(), originals)
@@ -99,6 +108,11 @@ class MigrationTest(unittest.TestCase):
             "UPDATE hub.plan_activities SET plan_id = plan_id",
             "DELETE FROM hub.plan_activities",
             "UPDATE hub.catalog_cards SET id = id",
+            "INSERT INTO hub.catalog_cards (id, title) VALUES (gen_random_uuid(), 'SYN')",
+            "INSERT INTO hub.catalog_cards (published, title) VALUES (true, 'SYN')",
+            "INSERT INTO hub.catalog_cards (title, version) VALUES ('SYN', 42)",
+            "DELETE FROM hub.catalog_cards",
+            "DELETE FROM hub.catalog_editors",
             "UPDATE hub.projects SET published = true",
             "UPDATE hub.supervision SET supervisor_id = employee_id",
             "INSERT INTO hub.meeting_comment_readers DEFAULT VALUES",
@@ -110,7 +124,27 @@ class MigrationTest(unittest.TestCase):
                 self.assertIsInstance(denied.exception.orig, InsufficientPrivilege)
                 self.assertEqual(denied.exception.orig.sqlstate, "42501")
 
+        # The #33 downgrade must restore exactly the #31 permissions. Refuse to
+        # discard even unpublished data written after the upgrade.
+        alembic("downgrade", "0004_annual_plans")
+        with app.connect() as conn:
+            self.assertFalse(conn.scalar(text("""
+                SELECT has_column_privilege('hub.catalog_cards', 'title', 'INSERT')
+            """)))
+            self.assertTrue(conn.scalar(text("""
+                SELECT has_column_privilege('hub.catalog_cards', 'title', 'UPDATE')
+            """)))
+        alembic("upgrade", "head")
         self.check_concurrent_downgrade(app, migrator, profile)
+        with app.begin() as conn:
+            conn.execute(text("""
+                UPDATE hub.catalog_cards SET catalog_kind = 'external' WHERE id = :id
+            """), {"id": card})
+        failed = subprocess.run([sys.executable, "-m", "alembic", "downgrade", "0004_annual_plans"],
+                                capture_output=True, text=True)
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn("Downgrade would discard catalog data", failed.stderr)
+        alembic("current", "--check-heads")
 
     def check_concurrent_downgrade(self, app, migrator, profile):
         # Hold the first year's insert open until Alembic is waiting for this writer.

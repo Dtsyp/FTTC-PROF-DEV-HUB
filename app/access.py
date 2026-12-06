@@ -2,16 +2,9 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Request
-from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Engine
 
-from .auth import require_local_action
 from .scope import SUPERVISED, session_query
-
-
-class CardEdit(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    title: str = Field(min_length=1, max_length=300, pattern=r"^[^\x00]*$")
 
 
 # All queries below consume the same authenticated actor CTE. A row in
@@ -52,15 +45,5 @@ def access_router(engine: Engine | None) -> APIRouter:
     read_routes("/employees", EMPLOYEES)
     read_routes("/meeting-comments", COMMENTS)
     read_routes("/projects", PROJECTS)
-
-    @router.patch("/catalog-cards/{object_id}")
-    def edit_card(object_id: UUID, body: CardEdit, request: Request):
-        require_local_action(request, "edit")
-        with session_query(engine, request) as query:
-            return query.one("""
-                UPDATE hub.catalog_cards AS item SET title = :title
-                FROM actor JOIN hub.catalog_editors e ON e.profile_id = actor.id
-                WHERE item.id = :id RETURNING item.id, item.title
-            """, id=object_id, title=body.title)
 
     return router

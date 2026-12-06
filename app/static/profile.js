@@ -17,13 +17,17 @@ function clearProfile() {
   rolesField.textContent = "";
 }
 
+let profileVersion = 0;
+
 async function loadProfile() {
+  const version = ++profileVersion;
   clearProfile();
   profileMessage.textContent = "Загружаем профиль…";
   try {
     const response = await fetch("/api/me", { cache: "no-store", signal: AbortSignal.timeout(profileTimeoutMs) });
     if (response.ok) {
       const profile = await response.json();
+      if (version !== profileVersion) return;
       nameField.textContent = profile.display_name;
       rolesField.textContent = profile.roles.map(role => roleNames[role] ?? role).join(" · ");
       profileMessage.textContent = "";
@@ -35,12 +39,26 @@ async function loadProfile() {
     const options = await fetch("/api/auth/options", { cache: "no-store", signal: AbortSignal.timeout(profileTimeoutMs) });
     if (!options.ok) throw new Error();
     const local = (await options.json()).local_login === true;
+    if (version !== profileVersion) return;
     loginPanel.hidden = !local;
     profileMessage.textContent = local ? "Выберите тестовый профиль для входа."
       : "Вход в пилот пока не подключён.";
   } catch {
+    if (version !== profileVersion) return;
     profileMessage.textContent = "Не удалось загрузить профиль.";
     retryProfile.hidden = false;
+  }
+}
+
+const sessionChangeKey = "fttc-session-change";
+const sessionChannel = typeof BroadcastChannel === "function" ? new BroadcastChannel(sessionChangeKey) : null;
+sessionChannel?.addEventListener("message", loadProfile);
+
+function notifySessionChange() {
+  try {
+    localStorage.setItem(sessionChangeKey, crypto.randomUUID());
+  } catch {
+    sessionChannel?.postMessage("changed");
   }
 }
 
@@ -55,6 +73,7 @@ async function changeSession(account) {
       body: account ? JSON.stringify({ account }) : undefined,
     });
     if (response.status !== 204) throw new Error();
+    notifySessionChange();
     if (!account) history.replaceState(null, "", location.pathname);
     await loadProfile();
   } catch {
@@ -71,3 +90,6 @@ loginPanel.querySelectorAll("button").forEach(button => {
 document.querySelector("#logout").addEventListener("click", () => changeSession(null));
 retryProfile.addEventListener("click", loadProfile);
 window.addEventListener("pageshow", loadProfile);
+window.addEventListener("storage", event => {
+  if (event.key === sessionChangeKey) loadProfile();
+});

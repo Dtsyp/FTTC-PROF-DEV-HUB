@@ -29,6 +29,8 @@ def seed_profiles(connection):
 def main() -> None:
     parser = argparse.ArgumentParser(description="Подготовка синтетических пользователей")
     parser.add_argument("config", type=Path)
+    parser.add_argument("--grant-catalog-editor", action="store_true",
+                        help="Выдать тестовому редактору право управления каталогами")
     args = parser.parse_args()
     if not read_config(args.config).local_login:
         parser.error("Подготовка разрешена только в режиме local-synthetic")
@@ -36,6 +38,12 @@ def main() -> None:
     try:
         with engine.begin() as connection:
             seed_profiles(connection)
+            if args.grant_catalog_editor:
+                connection.execute(text("""
+                    INSERT INTO hub.catalog_editors (profile_id)
+                    SELECT id FROM hub.profiles WHERE provider = 'local-synthetic' AND subject = 'editor'
+                    ON CONFLICT DO NOTHING
+                """))
     finally:
         engine.dispose()
 

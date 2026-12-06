@@ -2,8 +2,8 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlalchemy import create_engine
@@ -12,6 +12,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .access import access_router
 from .auth import auth_router
+from .catalogs import catalog_router
 from .database import database_url
 from .plans import plan_router
 
@@ -51,7 +52,20 @@ def create_app(*, local_login: bool = False) -> FastAPI:
     api.include_router(auth_router(engine))
     api.include_router(access_router(engine))
     api.include_router(plan_router(engine))
-    api.mount("/", StaticFiles(directory=Path(__file__).parent / "static", html=True))
+    api.include_router(catalog_router(engine))
+
+    static = Path(__file__).parent / "static"
+
+    @api.get("/catalogs", include_in_schema=False)
+    @api.get("/catalogs/new", include_in_schema=False)
+    @api.get("/catalogs/{object_id:uuid}", include_in_schema=False)
+    def catalog_page():
+        entry = static / "catalogs" / "index.html"
+        if not entry.is_file():
+            raise HTTPException(503, "Соберите каталог командой npm --prefix frontend run build")
+        return FileResponse(entry, headers={"Cache-Control": "no-cache"})
+
+    api.mount("/", StaticFiles(directory=static, html=True))
     return api
 
 

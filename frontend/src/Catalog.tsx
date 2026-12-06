@@ -1,0 +1,111 @@
+import { useState } from 'react';
+import { Alert, Button, Input, Tag } from 'antd';
+import { type Card, useCatalogCard, useCatalogChange, useCatalogList } from './catalogApi';
+import { ReadError } from './ReadError';
+import { CardForm } from './CardForm';
+import { catalogNames, kindText, periodNames, Period } from './labels';
+import { errorMessage } from './session';
+
+const params = new URLSearchParams(location.search);
+export const selectedCatalog = params.get('kind');
+function CatalogTag({ card }: { card: Card }) {
+  return <Tag color={card.catalog_kind === 'external' ? 'volcano' : 'geekblue'}>{kindText(card)}</Tag>;
+}
+
+export function CatalogList({ create = false }: { create?: boolean }) {
+  const list = useCatalogList();
+  const [search, setSearch] = useState('');
+  const [time, setTime] = useState('');
+  if (list.isPending) return <p role="status">Загружаем каталог…</p>;
+  const readError = list.isError && <ReadError error={list.error} retry={() => list.refetch()} />;
+  if (list.isError && !list.data) return readError;
+  if (!list.data || (create && !list.data.can_edit)) return <Alert type="warning" role="alert" title="Раздел недоступен" />;
+  if (create) return <>{readError}<CardForm /></>;
+
+  const kind = selectedCatalog === 'internal' || selectedCatalog === 'external' ? selectedCatalog : null;
+  const title = kind ? catalogNames[kind] : 'Каталоги возможностей';
+  const items = list.data.items.filter(card => (!kind || card.catalog_kind === kind)
+    && (!time || card.time_group === time) && card.title.toLocaleLowerCase('ru').includes(search.toLocaleLowerCase('ru').trim()));
+
+  return <>
+    {readError}
+    <div className="section-heading">
+      <h1>{title}</h1>
+      <div className="actions">
+        <Button onClick={() => list.refetch()} loading={list.isFetching}>Обновить</Button>
+        {list.data.can_edit && <Button type="primary" href="/catalogs/new">Создать карточку</Button>}
+      </div>
+    </div>
+    <section className="panel filter-panel" aria-label="Фильтры каталога">
+      <label>Поиск по названию<Input placeholder="Название возможности или мероприятия" value={search} onChange={event => setSearch(event.target.value)} allowClear /></label>
+      <label>Даты<select value={time} onChange={event => setTime(event.target.value)}>
+        <option value="">Все даты</option>
+        {Object.entries(periodNames).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </select></label>
+    </section>
+    <p className="count" aria-live="polite">Найдено карточек · {items.length}</p>
+    <ul className="cards">{items.map(card => <li className="panel list-card" key={card.id}>
+      <div className="summary">
+        <div className="tags"><CatalogTag card={card} />
+          {card.can_edit && <Tag color={card.published ? 'green' : 'default'}>{card.published ? 'Опубликовано' : 'Черновик'}</Tag>}
+        </div>
+        <h2><a href={'/catalogs/' + card.id}>{card.title}</a></h2>
+        {card.source_url && <div className="source-host">{new URL(card.source_url).hostname}</div>}
+      </div>
+      <div className="date-summary"><span className="meta-label">{periodNames[card.time_group]}</span><strong><Period card={card} /></strong></div>
+    </li>)}</ul>
+    {!items.length && <div className="panel empty">Карточек по выбранным условиям пока нет.</div>}
+  </>;
+}
+
+export function CatalogDetail({ id }: { id: string }) {
+  const query = useCatalogCard(id);
+  const publication = useCatalogChange();
+  const [editing, setEditing] = useState(false);
+  const [formRevision, setFormRevision] = useState(0);
+  if (query.isPending) return <p role="status">Загружаем карточку…</p>;
+  const readError = query.isError && <ReadError error={query.error} retry={() => query.refetch()} />;
+  if (query.isError && !query.data) return readError;
+  const card = query.data;
+  if (!card) return <div className="panel"><h1>Карточка недоступна</h1><a href="/catalogs">К каталогу</a></div>;
+
+  const external = card.catalog_kind === 'external';
+  return <>
+    {readError}
+    <nav className="breadcrumb" aria-label="Расположение"><a href="/catalogs">К каталогу</a><span>/</span>{kindText(card)}</nav>
+    {editing && card.can_edit ? <CardForm key={formRevision} initialCard={card}
+      onClose={() => setEditing(false)}
+      onReload={async () => {
+        const latest = await query.refetch();
+        if (latest.isSuccess && latest.data?.can_edit) setFormRevision(n => n + 1);
+      }} /> : <>
+      <section className="panel detail-header">
+        <div className="tags"><CatalogTag card={card} />
+          {card.can_edit && <Tag color={card.published ? 'green' : 'default'}>{card.published ? 'Опубликовано' : 'Черновик'}</Tag>}
+        </div>
+        <h1>{card.title}</h1>
+        <div className="actions">
+          <Button onClick={() => query.refetch()} loading={query.isFetching}>Обновить</Button>
+          {card.can_edit && <>
+            <Button onClick={() => setEditing(true)} disabled={publication.isPending}>Редактировать</Button>
+            <Button type={card.published ? 'default' : 'primary'} loading={publication.isPending}
+              onClick={() => publication.mutate({ action: 'publish', id, publication: { published: !card.published } })}>
+              {card.published ? 'Снять с публикации' : 'Опубликовать'}
+            </Button>
+          </>}
+        </div>
+        {publication.isError && <Alert role="alert" type="error" title={errorMessage(publication.error)} />}
+      </section>
+      <div className="detail-grid">
+        <section className="panel detail-section"><h2>{external ? 'О мероприятии' : 'Когда и как'}</h2>
+          <dl><dt>Дата или период</dt><dd><Period card={card} /></dd></dl>
+        </section>
+        <section className="panel detail-section"><h2>Источник</h2>
+          <dl><dt>Ссылка на источник</dt><dd>{card.source_url
+            ? <a href={card.source_url} target="_blank" rel="noopener noreferrer">{card.source_url}</a>
+            : 'Не указан'}</dd></dl>
+        </section>
+      </div>
+    </>}
+  </>;
+}
