@@ -1,0 +1,99 @@
+import hashlib
+import secrets
+from datetime import timedelta
+from typing import Literal
+from uuid import UUID
+
+from fastapi import APIRouter, HTTPException, Request, Response
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import Engine, text
+
+COOKIE = "fttc_local_session"
+LIFETIME = timedelta(hours=8)
+
+
+class LocalLogin(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    account: Literal["teacher-a", "supervisor-a"]
+
+
+class Profile(BaseModel):
+    id: UUID
+    display_name: str
+    roles: list[str]
+
+
+def cookie_hash(request: Request) -> bytes | None:
+    token = request.cookies.get(COOKIE)
+    if not token or len(token) != 43 or not token.isascii():
+        return None
+    return hashlib.sha256(token.encode("ascii")).digest()
+
+
+def require_local_post(request: Request) -> None:
+    origin = request.headers.get("origin")
+    if (request.headers.get("X-FTTC-Action") != "session"
+            or (origin is not None and origin != str(request.base_url).rstrip("/"))):
+        raise HTTPException(403, "Запрос входа или выхода отклонён")
+
+
+def auth_router(engine: Engine | None) -> APIRouter:
+    router = APIRouter(prefix="/api")
+
+    @router.get("/auth/options")
+    def options() -> dict[str, bool]:
+        return {"local_login": engine is not None}
+
+    @router.get("/me")
+    def me(request: Request) -> Profile:
+        digest = cookie_hash(request)
+        if engine is None or digest is None:
+            raise HTTPException(401, "Требуется вход")
+        with engine.connect() as conn:
+            row = conn.execute(text("""
+                SELECT p.id, p.display_name, p.roles
+                FROM hub.sessions s JOIN hub.profiles p ON p.id = s.profile_id
+                WHERE s.token_hash = :digest AND s.expires_at > now()
+                  AND p.active AND p.provider = 'local-synthetic'
+            """), {"digest": digest}).mappings().one_or_none()
+        if row is None:
+            raise HTTPException(401, "Требуется вход")
+        return Profile(**row)
+
+    # Pilot has no identity provider yet. It cannot issue or use local sessions.
+    if engine is None:
+        return router
+
+    @router.post("/auth/local-login", status_code=204)
+    def login(body: LocalLogin, request: Request) -> Response:
+        require_local_post(request)
+        token = secrets.token_urlsafe(32)
+        with engine.begin() as conn:
+            inserted = conn.execute(text("""
+                INSERT INTO hub.sessions (token_hash, profile_id, expires_at)
+                SELECT :digest, id, now() + :ttl FROM hub.profiles
+                WHERE provider = 'local-synthetic' AND subject = :account AND active
+                RETURNING profile_id
+            """), {"digest": hashlib.sha256(token.encode("ascii")).digest(),
+                   "ttl": LIFETIME, "account": body.account}).scalar_one_or_none()
+            if inserted is None:
+                raise HTTPException(403, "Тестовый профиль недоступен")
+            conn.execute(text("""
+                DELETE FROM hub.sessions WHERE token_hash = :previous OR expires_at <= now()
+            """), {"previous": cookie_hash(request)})
+        response = Response(status_code=204)
+        response.set_cookie(COOKIE, token, max_age=int(LIFETIME.total_seconds()),
+                            httponly=True, samesite="strict", path="/api")
+        return response
+
+    @router.post("/auth/logout", status_code=204)
+    def logout(request: Request) -> Response:
+        require_local_post(request)
+        with engine.begin() as conn:
+            conn.execute(text("DELETE FROM hub.sessions WHERE token_hash = :digest"),
+                         {"digest": cookie_hash(request)})
+        response = Response(status_code=204)
+        response.delete_cookie(COOKIE, httponly=True, samesite="strict", path="/api")
+        return response
+
+    return router

@@ -30,3 +30,8 @@ button { font: inherit; font-weight: 600; color: white; background: #1c4d79; bor
 button:hover:enabled { background: #133b60; }
 button:disabled { opacity: .65; cursor: wait; }
 button:focus-visible { outline: 3px solid #186ab2; outline-offset: 3px; }
+
+section + section { margin-top: 1rem; }
+#profile-name { font-size: 1.15rem; font-weight: 650; overflow-wrap: anywhere; }
+#local-login:not([hidden]) { display: flex; flex-wrap: wrap; gap: .65rem; }
+#profile-message:empty { display: none; }

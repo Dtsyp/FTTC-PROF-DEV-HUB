@@ -1,0 +1,36 @@
+"""Prepare local fixture identities using the database owner's connection."""
+import argparse
+from pathlib import Path
+
+from sqlalchemy import create_engine, text
+
+from .config import read_config
+from .database import database_url
+
+PROFILES = (
+    ("teacher-a", "Преподаватель А · SYN-PROFILE-A", ["teacher"]),
+    ("supervisor-a", "Руководитель А · SYN-PROFILE-SUP-A", ["supervisor", "teacher"]),
+)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Подготовка синтетических пользователей")
+    parser.add_argument("config", type=Path)
+    args = parser.parse_args()
+    if not read_config(args.config).local_login:
+        parser.error("Подготовка разрешена только в режиме local-synthetic")
+    engine = create_engine(database_url("fttc_migrator"), hide_parameters=True)
+    try:
+        with engine.begin() as connection:
+            for subject, name, roles in PROFILES:
+                connection.execute(text("""
+                    INSERT INTO hub.profiles (provider, subject, display_name, roles)
+                    VALUES ('local-synthetic', :subject, :name, :roles)
+                    ON CONFLICT (provider, subject) DO NOTHING
+                """), {"subject": subject, "name": name, "roles": roles})
+    finally:
+        engine.dispose()
+
+
+if __name__ == "__main__":
+    main()
