@@ -9,6 +9,7 @@ const profileTimeoutMs = 5000;
 const roleNames = { teacher: "Преподаватель", supervisor: "Руководитель" };
 
 function clearProfile() {
+  document.dispatchEvent(new CustomEvent("profilechange", {detail: null}));
   profilePanel.hidden = true;
   loginPanel.hidden = true;
   retryProfile.hidden = true;
@@ -27,6 +28,7 @@ async function loadProfile() {
       rolesField.textContent = profile.roles.map(role => roleNames[role] ?? role).join(" · ");
       profileMessage.textContent = "";
       profilePanel.hidden = false;
+      document.dispatchEvent(new CustomEvent("profilechange", {detail: profile}));
       return;
     }
     if (response.status !== 401) throw new Error();
@@ -53,6 +55,7 @@ async function changeSession(account) {
       body: account ? JSON.stringify({ account }) : undefined,
     });
     if (response.status !== 204) throw new Error();
+    if (!account) history.replaceState(null, "", location.pathname);
     await loadProfile();
   } catch {
     profileMessage.textContent = account ? "Не удалось войти. Проверьте подготовку тестовых профилей."

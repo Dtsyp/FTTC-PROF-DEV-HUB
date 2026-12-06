@@ -1,0 +1,178 @@
+"""Teacher plans share one owner/assignment scope across years and activities."""
+from datetime import date
+from typing import Annotated, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, HTTPException, Request, Response
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from sqlalchemy import Engine, text
+
+from .auth import require_local_action
+from .scope import SUPERVISED, SessionQuery, session_query
+
+OWN = "(item.owner_id = actor.id AND 'teacher' = ANY(actor.roles))"
+VISIBLE = f"({OWN} OR item.owner_id IN ({SUPERVISED}))"
+SUMMARY = f"""
+    SELECT item.id, item.owner_id, owner.display_name AS owner_name,
+           item.start_year, item.goal, {OWN} AS editable
+    FROM hub.plans item JOIN hub.profiles owner ON owner.id = item.owner_id CROSS JOIN actor
+    WHERE {VISIBLE}
+"""
+DETAIL = f"""
+    SELECT plan.*,
+        (SELECT jsonb_agg(jsonb_build_object(
+            'code', t.code, 'name', t.name, 'selected', t.code = 'learning' OR pt.code IS NOT NULL
+         ) ORDER BY (t.code = 'learning') DESC, t.code)
+         FROM hub.tracks t LEFT JOIN hub.plan_tracks pt ON pt.code = t.code AND pt.plan_id = plan.id
+        ) AS tracks,
+        COALESCE((SELECT jsonb_agg(to_jsonb(a) - 'plan_id' ORDER BY a.due_date, a.id)
+                  FROM hub.plan_activities a WHERE a.plan_id = plan.id), '[]') AS activities
+    FROM ({SUMMARY} AND item.id = :id) plan
+"""
+
+
+class Input(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class PlanCreate(Input):
+    start_year: int = Field(strict=True, ge=1000, le=9998)
+
+
+class PlanEdit(Input):
+    goal: str = Field(min_length=1, max_length=2000, pattern=r"^[^\x00]*$")
+
+
+class TrackSelection(Input):
+    extra_tracks: list[str] = Field(min_length=1, max_length=3)
+
+
+class Activity(Input):
+    track: str
+    kind: Literal["training", "event", "project"]
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300,
+                                          pattern=r"^[^\x00]*$")]
+    due_date: date
+
+
+class Result(Input):
+    result: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000,
+                                            pattern=r"^[^\x00]*$")]
+
+
+def locked_plan(query: SessionQuery, plan_id: UUID):
+    # After the lock is acquired, subsequent statements see the last writer's commit.
+    return query.one(f"""
+        SELECT item.id, item.start_year FROM hub.plans item CROSS JOIN actor
+        WHERE item.id = :id AND {OWN} FOR UPDATE OF item
+    """, id=plan_id)
+
+
+def selected_extras(query: SessionQuery, plan_id: UUID):
+    return set(query.connection.scalars(text("""
+        SELECT code FROM hub.plan_tracks WHERE plan_id = :id
+    """), {"id": plan_id}))
+
+
+def annual_only(plan):
+    if plan["start_year"] is None:
+        raise HTTPException(409, "У архивного ИПР не указан учебный год")
+
+
+def plan_router(engine: Engine | None) -> APIRouter:
+    router = APIRouter(prefix="/api/plans")
+
+    @router.get("")
+    def plans(request: Request):
+        with session_query(engine, request) as query:
+            items = query.rows(SUMMARY)
+            return {"items": items, "total": len(items)}
+
+    @router.get("/{plan_id}")
+    def detail(plan_id: UUID, request: Request):
+        with session_query(engine, request) as query:
+            return query.one(DETAIL, id=plan_id)
+
+    @router.post("")
+    def open_year(body: PlanCreate, request: Request, response: Response):
+        require_local_action(request, "edit")
+        with session_query(engine, request) as query:
+            created = query.rows("""
+                INSERT INTO hub.plans (owner_id, start_year, goal)
+                SELECT actor.id, :year, '' FROM actor WHERE 'teacher' = ANY(actor.roles)
+                ON CONFLICT (owner_id, start_year) DO NOTHING RETURNING id
+            """, year=body.start_year)
+            if created:
+                response.status_code = 201
+            # At READ COMMITTED a separate statement sees a concurrent winner.
+            return query.one(SUMMARY + " AND item.owner_id = actor.id AND item.start_year = :year",
+                             year=body.start_year)
+
+    @router.patch("/{plan_id}")
+    def edit_goal(plan_id: UUID, body: PlanEdit, request: Request):
+        require_local_action(request, "edit")
+        with session_query(engine, request) as query:
+            plan = locked_plan(query, plan_id)
+            if plan["start_year"] is not None and not selected_extras(query, plan_id):
+                raise HTTPException(409, "Сначала выберите дополнительный трек")
+            return query.one(f"""
+                UPDATE hub.plans AS item SET goal = :goal FROM actor
+                WHERE item.id = :id AND {OWN} RETURNING item.id, item.goal
+            """, id=plan_id, goal=body.goal)
+
+    @router.put("/{plan_id}/tracks", status_code=204)
+    def select_tracks(plan_id: UUID, body: TrackSelection, request: Request):
+        require_local_action(request, "edit")
+        with session_query(engine, request) as query:
+            annual_only(locked_plan(query, plan_id))
+            conn = query.connection
+            codes = set(body.extra_tracks)
+            available = set(conn.scalars(text("SELECT code FROM hub.tracks WHERE code <> 'learning'")))
+            if not codes <= available or len(codes) != len(body.extra_tracks):
+                raise HTTPException(422, "Выберите дополнительные треки из справочника")
+            params = {"id": plan_id, "codes": body.extra_tracks}
+            if conn.scalar(text("""
+                SELECT EXISTS (SELECT FROM hub.plan_activities WHERE plan_id = :id
+                    AND track <> 'learning' AND NOT (track = ANY(:codes)))
+            """), params):
+                raise HTTPException(409, "Трек содержит активность и должен остаться в плане")
+            conn.execute(text("""
+                DELETE FROM hub.plan_tracks WHERE plan_id = :id AND NOT (code = ANY(:codes))
+            """), params)
+            conn.execute(text("""
+                INSERT INTO hub.plan_tracks (plan_id, code)
+                SELECT :id, unnest(CAST(:codes AS text[])) ON CONFLICT DO NOTHING
+            """), params)
+
+    @router.post("/{plan_id}/activities", status_code=201)
+    def add_activity(plan_id: UUID, body: Activity, request: Request):
+        require_local_action(request, "edit")
+        with session_query(engine, request) as query:
+            annual_only(locked_plan(query, plan_id))
+            extras = selected_extras(query, plan_id)
+            if not extras or body.track not in extras | {"learning"}:
+                raise HTTPException(409, "Сохраните дополнительные треки и выберите трек из плана")
+            return query.connection.execute(text("""
+                INSERT INTO hub.plan_activities (plan_id, track, kind, title, due_date)
+                VALUES (:id, :track, :kind, :title, :due_date) RETURNING id
+            """), {"id": plan_id, **body.model_dump()}).mappings().one()
+
+    @router.get("/{plan_id}/activities/{activity_id}")
+    def activity_detail(plan_id: UUID, activity_id: UUID, request: Request):
+        with session_query(engine, request) as query:
+            return query.one(f"""
+                SELECT a.* FROM ({SUMMARY} AND item.id = :plan) plan
+                JOIN hub.plan_activities a ON a.plan_id = plan.id WHERE a.id = :activity
+            """, plan=plan_id, activity=activity_id)
+
+    @router.patch("/{plan_id}/activities/{activity_id}", status_code=204)
+    def record_result(plan_id: UUID, activity_id: UUID, body: Result, request: Request):
+        require_local_action(request, "edit")
+        with session_query(engine, request) as query:
+            locked_plan(query, plan_id)
+            query.one("""
+                UPDATE hub.plan_activities SET result = :result
+                WHERE id = :activity AND plan_id = :plan RETURNING id
+            """, activity=activity_id, plan=plan_id, result=body.result)
+
+    return router

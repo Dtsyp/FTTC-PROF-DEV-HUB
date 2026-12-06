@@ -181,6 +181,52 @@ rm "$jar"
 
 Чтобы остановить демонстрацию с сохранением данных, в **Windows PowerShell 5.1** выполните `Stop-Process -Id $api.Id`, в **WSL/zsh** — `kill "$api_pid"`. Затем в том же терминале выполните `docker compose down`.
 
+### Годовой ИПР преподавателя
+
+Для демонстрации нужны Python 3.13, Docker Compose v2 и свободные порты 55434 и 8000. Выполните команды из корня чистой копии в отдельном терминале. Проект Compose `fttc-annual-33` создаёт свой том. Если веб-кабинет уже запущен на 8000, остановите его или задайте другой порт в копии `local-login.example.toml`.
+
+**Windows PowerShell 5.1**
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+Copy-Item .env.example .env
+$env:COMPOSE_PROJECT_NAME = 'fttc-annual-33'
+$env:FTTC_DB_NAME = 'fttc_test'
+$env:FTTC_DB_PORT = '55434'
+docker compose up -d --wait db
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m app.access_fixtures local-login.example.toml reset
+.\.venv\Scripts\python.exe -m app local-login.example.toml
+```
+
+Если Python 3.13 установлен через Windows Launcher, первая команда — `py -3.13 -m venv .venv`.
+
+**WSL / zsh**
+
+```sh
+python3.13 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+cp .env.example .env
+export COMPOSE_PROJECT_NAME=fttc-annual-33 FTTC_DB_NAME=fttc_test FTTC_DB_PORT=55434
+docker compose up -d --wait db
+python -m alembic upgrade head
+python -m app.access_fixtures local-login.example.toml reset
+python -m app local-login.example.toml
+```
+
+1. В [кабинете](http://127.0.0.1:8000/) нажмите «Войти как преподаватель». Откройте 2026/2027, указав 2026 в поле «Год начала». В черновике выбран Learning. Отметьте один или несколько дополнительных треков и нажмите «Сохранить треки».
+2. Добавьте обучение, мероприятие или работу над проектом с названием и сроком. В строке появится «Запланировано». Введите результат и нажмите «Отметить результат». Появится «Выполнено» с вашим текстом. Трек с активностью остаётся в плане при попытке снять его.
+3. Выйдите и войдите снова. Откройте 2027/2028. В новом ИПР есть только Learning. Через «Архив» откройте 2026/2027 и проверьте прежний результат. Ссылка содержит прежний UUID. Повторное открытие года возвращает тот же ИПР.
+4. В приватном окне войдите как руководитель. Назначенный сотрудник отображается по имени, его планы доступны для чтения. Для проверки передачи назначения используйте команду `transfer` из предыдущего раздела и обновите страницу прежнего руководителя.
+
+Для остановки нажмите Ctrl+C, затем выполните `docker compose down` в том же терминале. Том демонстрации сохранится. Чтобы продолжить с теми же данными, достаточно снова поднять БД и запустить кабинет.
+
+Ревизия `0004_annual_plans` сохраняет владельца, UUID и цель каждого ИПР из #31. Там год не записывался, поэтому старые записи доступны в архиве как «Год не указан». Год для нового ИПР преподаватель задаёт явно. Уникальное ограничение защищает пару «владелец + год» при одновременном открытии. Откат на #31 при наличии годовых планов останавливается до удаления данных. Подтверждённое название трека — Learning ([ADR-0004](docs/adr/0004-pilot-scope.md)). Остальные три названия в синтетическом кабинете временные, до сверки с Excel-шаблоном ИТМО.
+
+Проверки CI для годовых ИПР запускаются на отдельной БД `fttc_test` после `tests/database`, `tests/auth` и `tests/access`. В окружении с зависимостями из `tests/web/requirements.txt` и установленным Chromium выполните `python -m unittest discover -s tests/plans -v`. В PowerShell можно вызвать тот же модуль через `.\.venv\Scripts\python.exe`.
+
 ### Браузерный тест из CI
 
 Оставьте приложение запущенным с настройками из примера. Во втором терминале из корня репозитория выполните команды ниже. В PowerShell вместо `.venv/bin/python` используйте `.\.venv\Scripts\python.exe`.

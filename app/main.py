@@ -13,6 +13,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from .access import access_router
 from .auth import auth_router
 from .database import database_url
+from .plans import plan_router
 
 
 class Health(BaseModel):
@@ -49,6 +50,7 @@ def create_app(*, local_login: bool = False) -> FastAPI:
 
     api.include_router(auth_router(engine))
     api.include_router(access_router(engine))
+    api.include_router(plan_router(engine))
     api.mount("/", StaticFiles(directory=Path(__file__).parent / "static", html=True))
     return api
 
