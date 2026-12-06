@@ -31,6 +31,7 @@ async function loadProfile() {
       nameField.textContent = profile.display_name;
       rolesField.textContent = profile.roles.map(role => roleNames[role] ?? role).join(" · ");
       profileMessage.textContent = "";
+      document.querySelector("#meeting-nav").hidden = !profile.roles.includes("supervisor");
       profilePanel.hidden = false;
       document.dispatchEvent(new CustomEvent("profilechange", {detail: profile}));
       return;

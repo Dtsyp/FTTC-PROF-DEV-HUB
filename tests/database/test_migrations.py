@@ -138,6 +138,9 @@ class MigrationTest(unittest.TestCase):
             "INSERT INTO hub.projects (id) VALUES (gen_random_uuid())",
             "UPDATE hub.supervision SET supervisor_id = employee_id",
             "INSERT INTO hub.meeting_comment_readers DEFAULT VALUES",
+            "DELETE FROM hub.meeting_comment_readers",
+            "UPDATE hub.meetings SET staff_comment = staff_comment",
+            "DELETE FROM hub.meetings",
             "INSERT INTO hub.catalog_editors DEFAULT VALUES",
         ):
             with self.subTest(statement=statement):
@@ -203,7 +206,7 @@ class MigrationTest(unittest.TestCase):
                     published = true, version = version + 1 WHERE id = :card
                 RETURNING id, title, source_url, version, published
             """), params).one()
-        alembic("upgrade", "head")
+        alembic("upgrade", "0007_catalog_participation")
         with app.begin() as conn:
             self.assertEqual(conn.execute(text("""
                 SELECT id, plan_id, title, due_date, result FROM hub.annual_activities
@@ -219,12 +222,57 @@ class MigrationTest(unittest.TestCase):
                 SELECT :owner, :plan, id, 'extra_1', 'event', :due, title, catalog_kind,
                        version, source_url FROM hub.catalog_cards WHERE id = :card RETURNING id
             """), params | {"plan": manual.plan_id, "due": manual.due_date})
+            conn.execute(text("""
+                INSERT INTO hub.participation_marks (participation_id, version, marked) VALUES (:id, 1, true)
+            """), {"id": record})
+        with migrator.begin() as conn:
+            legacy = conn.scalar(text("""
+                INSERT INTO hub.meetings (employee_id, archived, staff_comment)
+                VALUES (:id, true, 'SYN-UNDATED') RETURNING id
+            """), {"id": profile})
+            conn.execute(text("INSERT INTO hub.meeting_comment_readers VALUES (:reader, :meeting)"),
+                         {"reader": profile, "meeting": legacy})
+        alembic("upgrade", "head")
+        with app.connect() as conn:
+            self.assertCountEqual(conn.execute(text("""
+                SELECT id, source, result FROM hub.annual_activities WHERE plan_id = :plan
+            """), {"plan": manual.plan_id}).all(), [(manual.id, "manual", manual.result),
+                                                    (record, "catalog", "отмечено преподавателем")])
+            self.assertEqual(conn.execute(text("""
+                SELECT m.employee_id, m.staff_comment, m.archived, m.meeting_date, m.author_id,
+                       m.plan_id, m.agreements, m.request_id, r.reader_id
+                FROM hub.meetings m JOIN hub.meeting_comment_readers r ON r.meeting_id = m.id
+                WHERE m.id = :meeting
+            """), {"meeting": legacy}).one(), (profile, "SYN-UNDATED", True, None, None, None, None, None, profile))
+        with migrator.begin() as conn:
+            author = conn.scalar(text("""
+                INSERT INTO hub.profiles (provider, subject, display_name, roles)
+                VALUES ('local-synthetic', 'meeting-migration', 'SYN-CHAIR', '{supervisor}') RETURNING id
+            """))
+            meeting = conn.scalar(text("""
+                INSERT INTO hub.meetings (employee_id, author_id, plan_id, meeting_date, agreements,
+                                          staff_comment, request_id)
+                VALUES (:owner, :author, :plan, '2025-06-18', 'SYN-AGREED', 'SYN-PRIVATE', gen_random_uuid())
+                RETURNING id
+            """), {"owner": profile, "author": author, "plan": manual.plan_id})
+        failed = subprocess.run([sys.executable, "-m", "alembic", "downgrade", "0007_catalog_participation"],
+                                capture_output=True, text=True)
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn("Downgrade would discard meeting history", failed.stderr)
+        alembic("current", "--check-heads")
+        with migrator.begin() as conn:
+            self.assertEqual(conn.execute(text("""
+                SELECT agreements, staff_comment, reader_id FROM hub.meetings m
+                JOIN hub.meeting_comment_readers r ON m.id = r.meeting_id WHERE m.id = :id
+            """), {"id": meeting}).one(), ("SYN-AGREED", "SYN-PRIVATE", author))
+            conn.execute(text("DELETE FROM hub.meetings WHERE id = :id"), {"id": meeting})
         failed = subprocess.run([sys.executable, "-m", "alembic", "downgrade", "0006_project_board"],
                                 capture_output=True, text=True)
         self.assertNotEqual(failed.returncode, 0)
         self.assertIn("Downgrade would discard participation history", failed.stderr)
         alembic("current", "--check-heads")
         with migrator.begin() as conn:
+            conn.execute(text("DELETE FROM hub.participation_marks WHERE participation_id = :id"), {"id": record})
             self.assertEqual(conn.scalar(text("""
                 DELETE FROM hub.catalog_participations WHERE id = :id RETURNING id
             """), {"id": record}), record)
