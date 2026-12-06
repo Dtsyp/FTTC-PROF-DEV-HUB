@@ -211,6 +211,91 @@ export interface paths {
         patch: operations["record_result_api_plans__plan_id__activities__activity_id__patch"];
         trace?: never;
     };
+    "/api/participation-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Plan Options */
+        get: operations["plan_options_api_participation_plans_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/participations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mine */
+        get: operations["mine_api_participations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/participations/{record_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Detail */
+        get: operations["detail_api_participations__record_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/catalog-cards/{card_id}/participation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Plan */
+        put: operations["plan_api_catalog_cards__card_id__participation_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/participations/{record_id}/mark": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Mark */
+        put: operations["set_mark_api_participations__record_id__mark_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects": {
         parameters: {
             query?: never;
@@ -339,6 +424,71 @@ export interface components {
              */
             due_date: string;
         };
+        /** ActivityDetail */
+        ActivityDetail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Track */
+            track: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "training" | "event" | "project";
+            /** Title */
+            title: string;
+            /**
+             * Due Date
+             * Format: date
+             */
+            due_date: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "manual" | "catalog";
+            /** Result */
+            result: string | null;
+            /** Marked */
+            marked: boolean;
+            /** Card Id */
+            card_id: string | null;
+            /** Version */
+            version: number | null;
+            /**
+             * Plan Id
+             * Format: uuid
+             */
+            plan_id: string;
+        };
+        /** AnnualPlan */
+        AnnualPlan: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Owner Id
+             * Format: uuid
+             */
+            owner_id: string;
+            /** Owner Name */
+            owner_name: string;
+            /** Start Year */
+            start_year: number | null;
+            /** Goal */
+            goal: string;
+            /** Editable */
+            editable: boolean;
+            /** Tracks */
+            tracks: components["schemas"]["PlanTrack"][];
+            /** Activities */
+            activities: components["schemas"]["PlanActivity"][];
+        };
         /** CardEdit */
         CardEdit: {
             /** Title */
@@ -421,6 +571,132 @@ export interface components {
              */
             status: "ok";
         };
+        /** Mark */
+        Mark: {
+            /** Marked */
+            marked: boolean;
+            /** Version */
+            version: number;
+            /**
+             * Changed At
+             * Format: date-time
+             */
+            changed_at: string;
+        };
+        /** MarkChange */
+        MarkChange: {
+            /** Marked */
+            marked: boolean;
+            /** Version */
+            version: number;
+        };
+        /** Participation */
+        Participation: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Card Id
+             * Format: uuid
+             */
+            card_id: string;
+            /**
+             * Plan Id
+             * Format: uuid
+             */
+            plan_id: string;
+            /** Start Year */
+            start_year: number;
+            /** Track */
+            track: string;
+            /** Track Name */
+            track_name: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "training" | "event" | "project";
+            /**
+             * Due Date
+             * Format: date
+             */
+            due_date: string;
+            /** Title */
+            title: string;
+            /**
+             * Catalog Kind
+             * @enum {string}
+             */
+            catalog_kind: "internal" | "external";
+            /** Source Url */
+            source_url: string;
+            /** Starts On */
+            starts_on: string | null;
+            /** Ends On */
+            ends_on: string | null;
+            /** Card Version */
+            card_version: number;
+            /**
+             * Planned At
+             * Format: date-time
+             */
+            planned_at: string;
+            /** Marked */
+            marked: boolean;
+            /** Version */
+            version: number;
+            /** History */
+            history: components["schemas"]["Mark"][];
+        };
+        /** ParticipationPlan */
+        ParticipationPlan: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Start Year */
+            start_year: number;
+            /** Tracks */
+            tracks: components["schemas"]["TrackOption"][];
+        };
+        /** PlanActivity */
+        PlanActivity: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Track */
+            track: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "training" | "event" | "project";
+            /** Title */
+            title: string;
+            /**
+             * Due Date
+             * Format: date
+             */
+            due_date: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "manual" | "catalog";
+            /** Result */
+            result: string | null;
+            /** Marked */
+            marked: boolean;
+            /** Card Id */
+            card_id: string | null;
+            /** Version */
+            version: number | null;
+        };
         /** PlanCreate */
         PlanCreate: {
             /** Start Year */
@@ -430,6 +706,37 @@ export interface components {
         PlanEdit: {
             /** Goal */
             goal: string;
+        };
+        /** PlanTrack */
+        PlanTrack: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Selected */
+            selected: boolean;
+        };
+        /** Planning */
+        Planning: {
+            /**
+             * Plan Id
+             * Format: uuid
+             */
+            plan_id: string;
+            /** Track */
+            track: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "training" | "event" | "project";
+            /**
+             * Due Date
+             * Format: date
+             */
+            due_date: string;
+            /** Card Version */
+            card_version: number;
         };
         /** Profile */
         Profile: {
@@ -505,6 +812,13 @@ export interface components {
         Result: {
             /** Result */
             result: string;
+        };
+        /** TrackOption */
+        TrackOption: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
         };
         /** TrackSelection */
         TrackSelection: {
@@ -767,7 +1081,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AnnualPlan"];
                 };
             };
             /** @description Validation Error */
@@ -902,7 +1216,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ActivityDetail"];
                 };
             };
             /** @description Validation Error */
@@ -938,6 +1252,163 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    plan_options_api_participation_plans_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParticipationPlan"][];
+                };
+            };
+        };
+    };
+    mine_api_participations_get: {
+        parameters: {
+            query?: {
+                card_id?: string | null;
+                marked_only?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Participation"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    detail_api_participations__record_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Participation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    plan_api_catalog_cards__card_id__participation_put: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-FTTC-Action": "edit";
+            };
+            path: {
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Planning"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Participation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_mark_api_participations__record_id__mark_put: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-FTTC-Action": "edit";
+            };
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Participation"];
+                };
             };
             /** @description Validation Error */
             422: {

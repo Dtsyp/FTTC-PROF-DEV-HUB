@@ -15,7 +15,7 @@ LIFETIME = timedelta(hours=8)
 SESSION_PROFILE = """
 SELECT p.id, p.display_name, p.roles
 FROM hub.sessions s JOIN hub.profiles p ON p.id = s.profile_id
-WHERE s.token_hash = :digest AND s.expires_at > now()
+WHERE s.token_hash = :digest AND s.expires_at > statement_timestamp()
   AND p.active AND p.provider = 'local-synthetic'
 """
 

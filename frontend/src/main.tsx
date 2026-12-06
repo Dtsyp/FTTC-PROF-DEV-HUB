@@ -6,11 +6,14 @@ import { catalogNames } from './labels';
 import { ReadError } from './ReadError';
 import { queryClient, useProfile, type Profile } from './session';
 import { ProjectBoard, ProjectDetail, ProjectForm } from './Projects';
+import { ParticipationDetail, ParticipationList } from './Participation';
 import './style.css';
 
 const [, section, route = ''] = location.pathname.split('/');
 const projects = section === 'projects';
 const mine = new URLSearchParams(location.search).get('mine') === 'true';
+if (section === 'portfolio') document.title = 'Портфолио · FTTC PROF DEV HUB';
+if (section === 'participations') document.title = 'Моё участие · FTTC PROF DEV HUB';
 if (projects) document.title = 'Доска проектов · FTTC PROF DEV HUB';
 
 function Sidebar({ profile }: { profile?: Profile }) {
@@ -21,12 +24,16 @@ function Sidebar({ profile }: { profile?: Profile }) {
     <nav aria-label="Навигация">
       <a href="/">В кабинет</a>
       {profile && <>
+        {profile.roles.includes('teacher') && <>
+          <a href="/participations" aria-current={section === 'participations' && !route ? 'page' : undefined}>Моё участие</a>
+          <a href="/portfolio" aria-current={section === 'portfolio' ? 'page' : undefined}>Портфолио</a>
+        </>}
         <a href="/projects" aria-current={projects && !route && !mine ? 'page' : undefined}>Доска проектов</a>
         <a href="/projects?mine=true" aria-current={projects && !route && mine ? 'page' : undefined}>Мои проекты</a>
         <span className="nav-heading">Возможности</span>
-        <a href="/catalogs" aria-current={!projects && !route && !selectedCatalog ? 'page' : undefined}>Все каталоги</a>
+        <a href="/catalogs" aria-current={section === 'catalogs' && !route && !selectedCatalog ? 'page' : undefined}>Все каталоги</a>
         {Object.entries(catalogNames).map(([kind, name]) => <a key={kind} href={'/catalogs?kind=' + kind}
-          aria-current={!projects && !route && selectedCatalog === kind ? 'page' : undefined}>{name}</a>)}
+          aria-current={section === 'catalogs' && !route && selectedCatalog === kind ? 'page' : undefined}>{name}</a>)}
       </>}
     </nav>
     {profile && <div className="identity"><span className="avatar" aria-hidden="true">{profile.display_name.slice(0, 1)}</span>
@@ -34,12 +41,17 @@ function Sidebar({ profile }: { profile?: Profile }) {
   </aside>;
 }
 
-function Section() {
+function Section({ profile }: { profile: Profile }) {
+  const teacher = profile.roles.includes('teacher');
+  if (section === 'participations' || section === 'portfolio') {
+    if (!teacher) return <section className="panel"><h1>Раздел доступен преподавателю</h1></section>;
+    return route ? <ParticipationDetail id={route} /> : <ParticipationList portfolio={section === 'portfolio'} />;
+  }
   if (projects) {
     if (!route) return <ProjectBoard mine={mine} />;
     return route === 'new' ? <ProjectForm /> : <ProjectDetail id={route} />;
   }
-  return !route || route === 'new' ? <CatalogList create={route === 'new'} /> : <CatalogDetail id={route} />;
+  return !route || route === 'new' ? <CatalogList create={route === 'new'} /> : <CatalogDetail id={route} teacher={teacher} />;
 }
 
 function HubApp() {
@@ -51,7 +63,7 @@ function HubApp() {
       {profile.isPending ? <p role="status">Проверяем профиль…</p>
         : !profile.data && profile.isError ? null
         : !profile.data ? <section className="panel"><h1>Требуется вход</h1><p>Войдите в кабинет, чтобы открыть раздел.</p></section>
-        : <Section />}
+        : <Section profile={profile.data} />}
     </main>
   </div>;
 }

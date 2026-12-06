@@ -225,6 +225,55 @@ python -m app local-login.example.toml
 
 При переходе с #31 прежние UUID, автор, название и публикация сохраняются. Карточка с неизвестными описанием и контактом показывает это явно. Автор может дополнить оба поля одним сохранением или снять проект с публикации и заполнить черновик в несколько шагов. Для повторной публикации нужны все поля.
 
+### Участие из каталога, годовой ИПР и портфолио
+
+Для чистого запуска нужны Python 3.13, Node.js 22.12+ и Docker Compose v2. Команды выполняются из корня репозитория. Проект Compose `fttc-participation-46` хранит демонстрационные данные в отдельном томе. Для обновления прежней демонстрации используйте её имя проекта, порт и файл `.env`.
+
+**Windows PowerShell 5.1**
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+$env:COMPOSE_PROJECT_NAME = 'fttc-participation-46'
+$env:FTTC_DB_NAME = 'fttc_test'
+$env:FTTC_DB_PORT = '55446'
+docker compose up -d --wait db
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m app.seed local-login.example.toml --grant-catalog-editor --sample-catalogs
+npm.cmd --prefix frontend ci
+.\.venv\Scripts\python.exe -m app.generate_types
+npm.cmd --prefix frontend run build
+.\.venv\Scripts\python.exe -m app local-login.example.toml
+```
+
+**WSL / zsh**
+
+```sh
+python3.13 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+test -f .env || cp .env.example .env
+export COMPOSE_PROJECT_NAME=fttc-participation-46 FTTC_DB_NAME=fttc_test FTTC_DB_PORT=55446
+docker compose up -d --wait db
+python -m alembic upgrade head
+python -m app.seed local-login.example.toml --grant-catalog-editor --sample-catalogs
+npm --prefix frontend ci
+python -m app.generate_types
+npm --prefix frontend run build
+python -m app local-login.example.toml
+```
+
+1. Войдите в [кабинет](http://127.0.0.1:8000/) как преподаватель А. Откройте нужный учебный год и сохраните хотя бы один дополнительный трек. Пример для форума — 2025/2026.
+2. Откройте «Каталоги» → «Форум преподавателей языков». В разделе «Моё участие» выберите свой ИПР, трек и вид активности, укажите срок и нажмите «Запланировать». Ссылка на ИПР ведёт к одной плановой строке. Дата форума прошла, портфолио ещё пусто. Второй пример, «Лаборатория языковых практик», демонстрирует внутреннюю карточку без даты.
+3. Откройте личную запись во второй вкладке. Нажмите «Отметить участие». В ИПР появится факт, в портфолио — одна запись с основанием «Отмечено преподавателем». Повтор того же запроса из второй вкладки сохраняет количество и версию. «Снять отметку участия» возвращает активность в план.
+4. Под редактором в приватном окне измените название или даты форума и снимите карточку с публикации. Под А откройте «Моё участие» из кабинета. В личной записи видны исходное название, даты, источник и история. Снимите отметку и сравните ИПР и портфолио. У Б по адресу этой личной записи появится «Личная запись недоступна».
+5. Остановите сервер через Ctrl+C. Команда `docker compose down` в том же терминале сохраняет том. Повторный `--sample-catalogs` оставляет редакторские изменения и статус публикации существующих примеров.
+
+Для июньского сравнения `GET /api/plans/{plan_id}` возвращает в `activities` ручные и каталоговые строки с полями `source`, `marked` и `result`. Для каталога доступны также UUID карточки и версия отметки. Переход по `GET /api/plans/{plan_id}/activities/{id}` проверяет те же права владельца или действующего руководителя. Владелец читает сохранённую версию карточки и последовательность исправлений через `GET /api/participations/{id}`. В портфолио попадают только действующие самоотметки.
+
+Приёмочный тест на отдельной синтетической БД `fttc_test` запускается командой `python -m unittest discover -s tests/participations -v` после миграции, сборки клиента, установки `tests/web/requirements.txt` и `python -m playwright install --only-shell chromium`. В PowerShell используйте `.\.venv\Scripts\python.exe` для этих команд.
+
 ### Каталоги пилота
 
 Для сборки нужны Node.js 24 LTS и npm. Выполняйте команды из корня чистой копии. Ниже для каталогов выделены собственный проект Compose и порт 55436. В них можно оставлять свои синтетические карточки между запусками.

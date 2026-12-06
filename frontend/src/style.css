@@ -79,3 +79,9 @@ dd { margin: .3rem 0 0; font-size: 1rem; line-height: 1.55; overflow-wrap: anywh
 .project-detail h2 { margin: 1.4rem 0 .5rem; }
 .project-description { white-space: pre-wrap; overflow-wrap: anywhere; }
 .project-actions { border-top: 1px solid #e4e6ed; padding-top: 1rem; margin-top: 1.65rem; }
+
+.participation { display: grid; gap: 1rem; margin-top: 1rem; }
+.participation-form .date-inputs > div { display: grid; align-content: start; gap: .4rem; }
+.participation-form { display: grid; gap: 1rem; max-width: 46rem; }
+.detail-section dd + dt { margin-top: .8rem; }
+.participation-history { margin: 0; padding-left: 1.4rem; line-height: 1.7; }

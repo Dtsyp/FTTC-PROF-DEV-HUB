@@ -31,13 +31,27 @@ def main() -> None:
     parser.add_argument("config", type=Path)
     parser.add_argument("--grant-catalog-editor", action="store_true",
                         help="Выдать тестовому редактору право управления каталогами")
+    parser.add_argument("--sample-catalogs", action="store_true",
+                        help="Добавить два опубликованных синтетических примера для планирования в fttc_test")
     args = parser.parse_args()
     if not read_config(args.config).local_login:
         parser.error("Подготовка разрешена только в режиме local-synthetic")
     engine = create_engine(database_url("fttc_migrator"), hide_parameters=True)
     try:
         with engine.begin() as connection:
+            if args.sample_catalogs and connection.scalar(text("SELECT current_database()")) != "fttc_test":
+                parser.error("Примеры каталогов предназначены для отдельной БД fttc_test")
             seed_profiles(connection)
+            if args.sample_catalogs:
+                connection.execute(text("""
+                    INSERT INTO hub.catalog_cards
+                        (id, title, catalog_kind, source_url, starts_on, published)
+                    VALUES ('00000046-0000-4000-8000-000000000001', 'Лаборатория языковых практик',
+                            'internal', 'https://example.invalid/itmo/lab', NULL, true),
+                           ('00000046-0000-4000-8000-000000000002', 'Форум преподавателей языков',
+                            'external', 'https://example.invalid/forum', '2025-10-10', true)
+                    ON CONFLICT (id) DO NOTHING
+                """))
             if args.grant_catalog_editor:
                 connection.execute(text("""
                     INSERT INTO hub.catalog_editors (profile_id)

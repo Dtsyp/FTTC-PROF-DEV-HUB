@@ -119,6 +119,11 @@ class MigrationTest(unittest.TestCase):
             "DELETE FROM hub.tracks",
             "UPDATE hub.plan_activities SET plan_id = plan_id",
             "DELETE FROM hub.plan_activities",
+            "UPDATE hub.catalog_participations SET title = title",
+            "DELETE FROM hub.catalog_participations",
+            "UPDATE hub.participation_marks SET marked = true",
+            "DELETE FROM hub.participation_marks",
+            "INSERT INTO hub.participation_marks (changed_at) VALUES (now())",
             "UPDATE hub.catalog_cards SET id = id",
             "INSERT INTO hub.catalog_cards (id, title) VALUES (gen_random_uuid(), 'SYN')",
             "INSERT INTO hub.catalog_cards (published, title) VALUES (true, 'SYN')",
@@ -182,6 +187,47 @@ class MigrationTest(unittest.TestCase):
         self.assertNotEqual(failed.returncode, 0)
         self.assertIn("Downgrade would discard catalog data", failed.stderr)
         alembic("current", "--check-heads")
+
+        self.check_participation_upgrade(migrator, app, profile, card)
+
+    def check_participation_upgrade(self, migrator, app, profile, card):
+        alembic("downgrade", "0006_project_board")
+        with app.begin() as conn:
+            params = {"owner": profile, "card": card}
+            manual = conn.execute(text("""
+                SELECT a.id, a.plan_id, a.title, a.due_date, a.result FROM hub.plan_activities a
+                JOIN hub.plans plan ON plan.id = a.plan_id WHERE plan.owner_id = :owner
+            """), params).one()
+            published = conn.execute(text("""
+                UPDATE hub.catalog_cards SET source_url = 'https://example.invalid/source',
+                    published = true, version = version + 1 WHERE id = :card
+                RETURNING id, title, source_url, version, published
+            """), params).one()
+        alembic("upgrade", "head")
+        with app.begin() as conn:
+            self.assertEqual(conn.execute(text("""
+                SELECT id, plan_id, title, due_date, result FROM hub.annual_activities
+                WHERE id = :id AND source = 'manual'
+            """), {"id": manual.id}).one(), manual)
+            self.assertEqual(conn.execute(text("""
+                SELECT id, title, source_url, version, published FROM hub.catalog_cards WHERE id = :card
+            """), params).one(), published)
+            self.assertEqual(conn.scalar(text("SELECT count(*) FROM hub.catalog_participations")), 0)
+            record = conn.scalar(text("""
+                INSERT INTO hub.catalog_participations (owner_id, plan_id, card_id, track, kind,
+                    due_date, title, catalog_kind, card_version, source_url)
+                SELECT :owner, :plan, id, 'extra_1', 'event', :due, title, catalog_kind,
+                       version, source_url FROM hub.catalog_cards WHERE id = :card RETURNING id
+            """), params | {"plan": manual.plan_id, "due": manual.due_date})
+        failed = subprocess.run([sys.executable, "-m", "alembic", "downgrade", "0006_project_board"],
+                                capture_output=True, text=True)
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn("Downgrade would discard participation history", failed.stderr)
+        alembic("current", "--check-heads")
+        with migrator.begin() as conn:
+            self.assertEqual(conn.scalar(text("""
+                DELETE FROM hub.catalog_participations WHERE id = :id RETURNING id
+            """), {"id": record}), record)
 
     def check_concurrent_downgrade(self, app, migrator, profile):
         # Hold the first year's insert open until Alembic is waiting for this writer.
