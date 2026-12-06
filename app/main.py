@@ -3,10 +3,12 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
-from sqlalchemy import create_engine
+from sqlalchemy import URL, create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -14,6 +16,7 @@ from .access import access_router
 from .auth import auth_router
 from .catalogs import catalog_router
 from .database import database_url
+from .demo_auth import router as demo_login_router
 from .meetings import meeting_router
 from .participations import participation_router
 from .plans import plan_router
@@ -24,16 +27,40 @@ class Health(BaseModel):
     status: Literal["ok"]
 
 
-def create_app(*, local_login: bool = False) -> FastAPI:
-    engine = create_engine(database_url("fttc_app"), hide_parameters=True) if local_login else None
+def create_app(*, local_login: bool = False, demo_url: URL | None = None,
+               public_origin: str | None = None) -> FastAPI:
+    url = database_url("fttc_app") if local_login else demo_url
+    engine = create_engine(url, hide_parameters=True, pool_pre_ping=True) if url else None
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        if demo_url is not None:
+            with engine.connect() as conn:
+                identity = conn.execute(text("""
+                    SELECT current_user, current_database(), current_setting('server_version_num')::int / 10000,
+                           has_database_privilege(current_database(), 'CREATE'),
+                           pg_has_role(current_user, 'fttc_migrator', 'MEMBER'),
+                           has_schema_privilege('hub', 'CREATE')
+                    FROM hub.profiles LIMIT 1
+                """)).one_or_none()
+                if identity != ("fttc_app", "fttc_demo", 17, False, False, False):
+                    raise RuntimeError("Check demo DB role, migrations and initial data")
         yield
         if engine is not None:
             engine.dispose()
 
     api = FastAPI(title="FTTC PROF DEV HUB", lifespan=lifespan)
+    api.state.public_origin = public_origin
+    if demo_url is not None:
+        api.state.demo_engine = engine
+        api.include_router(demo_login_router)
+
+        @api.exception_handler(RequestValidationError)
+        async def validation_error(request: Request, exc: RequestValidationError):
+            if request.url.path == "/api/demo/login":
+                # The default 422 body can echo the submitted password.
+                return JSONResponse({"detail": "Выберите профиль и введите демопароль."}, status_code=422)
+            return await request_validation_exception_handler(request, exc)
     if local_login:
         api.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
@@ -52,7 +79,7 @@ def create_app(*, local_login: bool = False) -> FastAPI:
     async def health() -> Health:
         return Health(status="ok")
 
-    api.include_router(auth_router(engine))
+    api.include_router(auth_router(engine, local_login=local_login))
     api.include_router(access_router(engine))
     api.include_router(plan_router(engine))
     api.include_router(meeting_router(engine))

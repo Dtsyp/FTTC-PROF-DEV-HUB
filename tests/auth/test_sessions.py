@@ -106,6 +106,11 @@ class SessionTest(unittest.TestCase):
         self.assertEqual(user.request.get(PILOT + "/api/me").status, 401)
         with self.db.connect() as conn:
             count = conn.scalar(text("SELECT count(*) FROM hub.sessions"))
+        for origin in (PILOT, LOCAL):
+            denied = user.request.post(origin + "/api/demo/login", headers=HEADERS,
+                                       data={"account": "teacher-a", "password": "synthetic"})
+            self.assertIn(denied.status, (404, 405))
+            self.assertNotIn("set-cookie", denied.headers)
         response = user.request.post(PILOT + LOGIN, headers=HEADERS, data={"account": "teacher-a"})
         self.assertIn(response.status, (404, 405))
         self.assertFalse("set-cookie" in response.headers)
