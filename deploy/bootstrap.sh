@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# One-time preparation of a clean Ubuntu 24.04 VM. Run on the server:
+#   sudo bash bootstrap.sh <deploy-user>
+# Installs Docker Engine from the official repository, opens only SSH/HTTP/HTTPS,
+# creates /opt/fttc with a random-password .env and a nightly database backup.
+set -euo pipefail
+
+deploy_user=${1:?usage: sudo bash bootstrap.sh <deploy-user>}
+root=/opt/fttc
+
+if [[ $EUID -ne 0 ]]; then
+  echo "Run as root (sudo)" >&2
+  exit 1
+fi
+
+if ! command -v docker >/dev/null; then
+  apt-get update
+  apt-get install -y ca-certificates curl
+  install -m 0755 -d /etc/apt/keyrings
+  curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+  chmod a+r /etc/apt/keyrings/docker.asc
+  . /etc/os-release
+  echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu ${VERSION_CODENAME} stable" \
+    > /etc/apt/sources.list.d/docker.list
+  apt-get update
+  apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+fi
+systemctl enable --now docker
+usermod -aG docker "$deploy_user"
+
+# Docker publishes ports past ufw rules, so only 80/443 are published in compose.yaml.
+ufw allow OpenSSH
+ufw allow 80/tcp
+ufw allow 443/tcp
+ufw --force enable
+
+install -d -o "$deploy_user" -g "$deploy_user" -m 0750 "$root" "$root/backups"
+if [[ ! -f $root/.env ]]; then
+  secret() { openssl rand -hex 24; }
+  cat > "$root/.env" <<EOF
+FTTC_DB_NAME=fttc
+FTTC_ADMIN_PASSWORD=$(secret)
+FTTC_MIGRATOR_PASSWORD=$(secret)
+FTTC_APP_PASSWORD=$(secret)
+FTTC_SITE_ADDRESS=:80
+EOF
+  chown "$deploy_user:$deploy_user" "$root/.env"
+  chmod 0600 "$root/.env"
+  echo "Created $root/.env with random passwords"
+fi
+
+cat > /etc/cron.d/fttc-backup <<EOF
+# Nightly PostgreSQL dump; keeps 14 days in $root/backups (copies off the VM are still to be agreed with ITMO).
+30 3 * * * $deploy_user bash $root/src/deploy/backup.sh >> $root/backups/backup.log 2>&1
+EOF
+
+echo "Done. Log out and back in as $deploy_user so the docker group applies, then run deploy.sh from your machine."
