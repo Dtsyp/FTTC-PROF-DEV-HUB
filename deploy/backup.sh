@@ -2,6 +2,8 @@
 # Dump the database to /opt/fttc/backups and delete dumps older than 14 days.
 # Runs nightly from /etc/cron.d/fttc-backup; can also be started by hand on the server.
 set -euo pipefail
+# Dumps contain personal data: readable only by the deploy user.
+umask 077
 
 root=/opt/fttc
 out=$root/backups/fttc-$(date -u +%Y%m%dT%H%M%SZ).dump
