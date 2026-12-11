@@ -5,7 +5,7 @@
 Ответственный за подготовку — Kukvan.
 
 Дополнительно подготовлены [подборка конференций](external-conferences.md)
-и [пять дополнительных карточек](external-conference-cards.json).
+и [четыре дополнительные карточки](external-conference-cards.json).
 
 ## Кандидат и пример
 
