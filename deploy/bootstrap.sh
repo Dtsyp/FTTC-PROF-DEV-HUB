@@ -24,15 +24,24 @@ if ! command -v docker >/dev/null; then
     > /etc/apt/sources.list.d/docker.list
   apt-get update
   apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+elif ! docker compose version >/dev/null 2>&1 || ! docker buildx version >/dev/null 2>&1; then
+  # Docker was preinstalled without the Compose/Buildx plugins.
+  apt-get update
+  apt-get install -y docker-buildx-plugin docker-compose-plugin
 fi
 systemctl enable --now docker
 usermod -aG docker "$deploy_user"
 
 # Docker publishes ports past ufw rules, so only 80/443 are published in compose.yaml.
-ufw allow OpenSSH
-ufw allow 80/tcp
-ufw allow 443/tcp
-ufw --force enable
+# Without ufw the provider's network firewall is relied on.
+if command -v ufw >/dev/null; then
+  ufw allow OpenSSH
+  ufw allow 80/tcp
+  ufw allow 443/tcp
+  ufw --force enable
+else
+  echo "ufw not installed: make sure the provider firewall allows 22, 80 and 443"
+fi
 
 install -d -o "$deploy_user" -g "$deploy_user" -m 0750 "$root" "$root/backups"
 if [[ ! -f $root/.env ]]; then
