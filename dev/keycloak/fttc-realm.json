@@ -1,0 +1,53 @@
+{
+  "realm": "fttc",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "clients": [
+    {
+      "clientId": "fttc-hub",
+      "name": "FTTC PROF DEV HUB (local)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "local-oidc-secret-example",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://127.0.0.1:8000/api/auth/oidc/callback",
+        "http://127.0.0.1:18031/api/auth/oidc/callback"
+      ],
+      "webOrigins": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://127.0.0.1:8000/##http://127.0.0.1:18031/"
+      }
+    }
+  ],
+  "users": [
+    {
+      "id": "00000099-0000-4000-8000-00000000000a",
+      "username": "teacher-oidc",
+      "email": "teacher-oidc@example.invalid",
+      "emailVerified": true,
+      "firstName": "Преподаватель",
+      "lastName": "SYN-OIDC-A",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "local-teacher-example", "temporary": false }]
+    },
+    {
+      "id": "00000099-0000-4000-8000-00000000000b",
+      "username": "outsider-oidc",
+      "email": "outsider-oidc@example.invalid",
+      "emailVerified": true,
+      "firstName": "Посторонний",
+      "lastName": "SYN-OIDC-OUT",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "local-outsider-example", "temporary": false }]
+    }
+  ]
+}

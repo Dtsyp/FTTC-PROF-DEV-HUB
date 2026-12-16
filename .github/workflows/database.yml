@@ -38,13 +38,13 @@ jobs:
           git ls-files --error-unmatch frontend/src/schema.d.ts
           git diff --exit-code -- frontend/src/schema.d.ts
           npm --prefix frontend run build
-      - name: Start an empty PostgreSQL cluster
+      - name: Start an empty PostgreSQL cluster and the local OIDC provider
         run: |
           cp .env.example .env
-          docker compose up -d --wait db
+          docker compose --profile oidc up -d --wait db keycloak
       - name: Verify migrations and application privileges
         run: python -m unittest discover -s tests/database -v
-      - name: Verify local and pilot sessions over HTTP and Chromium
+      - name: Verify local, pilot and OIDC sessions over HTTP and Chromium
         run: python -m unittest discover -s tests/auth -v
       - name: Verify object access over HTTP and the access contract matrix
         run: |
@@ -76,4 +76,4 @@ jobs:
           python -m alembic downgrade -1
       - name: Remove disposable cluster
         if: always()
-        run: docker compose down -v
+        run: docker compose --profile oidc down -v

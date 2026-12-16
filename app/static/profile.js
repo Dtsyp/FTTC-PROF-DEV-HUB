@@ -5,13 +5,23 @@ const profileMessage = document.querySelector("#profile-message");
 const nameField = document.querySelector("#profile-name");
 const rolesField = document.querySelector("#profile-roles");
 const retryProfile = document.querySelector("#profile-retry");
+const oidcLogin = document.querySelector("#oidc-login");
 const profileTimeoutMs = 5000;
 const roleNames = { teacher: "Преподаватель", supervisor: "Руководитель" };
+// The server returns here after ITMO ID with ?login=<result> when sign-in did not finish.
+const loginResults = {
+  denied: "Доступ к пилоту не выдан. Обратитесь к организатору пилота.",
+  failed: "Не удалось войти через ITMO ID. Повторите попытку.",
+  unavailable: "ITMO ID сейчас недоступен. Повторите попытку позже.",
+};
+const loginResult = loginResults[new URLSearchParams(location.search).get("login")];
+if (new URLSearchParams(location.search).has("login")) history.replaceState(null, "", location.pathname);
 
 function clearProfile() {
   document.dispatchEvent(new CustomEvent("profilechange", {detail: null}));
   profilePanel.hidden = true;
   loginPanel.hidden = true;
+  oidcLogin.hidden = true;
   retryProfile.hidden = true;
   nameField.textContent = "";
   rolesField.textContent = "";
@@ -39,10 +49,14 @@ async function loadProfile() {
     if (response.status !== 401) throw new Error();
     const options = await fetch("/api/auth/options", { cache: "no-store", signal: AbortSignal.timeout(profileTimeoutMs) });
     if (!options.ok) throw new Error();
-    const local = (await options.json()).local_login === true;
+    const available = await options.json();
+    const local = available.local_login === true;
+    const oidc = available.oidc_login === true;
     if (version !== profileVersion) return;
     loginPanel.hidden = !local;
+    oidcLogin.hidden = !oidc;
     profileMessage.textContent = local ? "Выберите тестовый профиль для входа."
+      : oidc ? loginResult ?? "Войдите через ITMO ID."
       : "Вход в пилот пока не подключён.";
   } catch {
     if (version !== profileVersion) return;
@@ -89,6 +103,7 @@ loginPanel.querySelectorAll("button").forEach(button => {
   button.addEventListener("click", () => changeSession(button.dataset.account));
 });
 document.querySelector("#logout").addEventListener("click", () => changeSession(null));
+oidcLogin.addEventListener("click", () => location.assign("/api/auth/oidc/login"));
 retryProfile.addEventListener("click", loadProfile);
 window.addEventListener("pageshow", loadProfile);
 window.addEventListener("storage", event => {

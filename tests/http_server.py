@@ -14,7 +14,11 @@ def server(config: str, url: str):
     # Exercise the distributed configurations and their normal CLI entry point.
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "server.toml"
-        path.write_text(Path(config).read_text().replace("port = 8000", f"port = {urlsplit(url).port}"))
+        port = urlsplit(url).port
+        # The OIDC callback URL carries the port too.
+        path.write_text(Path(config).read_text(encoding="utf-8")
+                        .replace("port = 8000", f"port = {port}")
+                        .replace("127.0.0.1:8000/", f"127.0.0.1:{port}/"), encoding="utf-8")
         process = subprocess.Popen([sys.executable, "-m", "app", str(path)])
         try:
             for _ in range(100):

@@ -1,0 +1,13 @@
+[server]
+host = "127.0.0.1"
+port = 8000
+
+[auth]
+mode = "oidc"
+
+# Local Keycloak from `docker compose --profile oidc up -d --wait keycloak`.
+# On the ITMO site these are the ITMO ID issuer, the registered client and the public callback URL.
+[oidc]
+issuer = "http://127.0.0.1:58080/realms/fttc"
+client_id = "fttc-hub"
+redirect_uri = "http://127.0.0.1:8000/api/auth/oidc/callback"

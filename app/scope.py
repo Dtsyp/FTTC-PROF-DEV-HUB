@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from fastapi import HTTPException, Request
 from sqlalchemy import Connection, Engine, text
 
-from .auth import SESSION_PROFILE, cookie_hash
+from .auth import SESSION_PROFILE, cookie_hash, session_provider
 
 
 SUPERVISED = """
@@ -15,9 +15,10 @@ SUPERVISED = """
 
 
 class SessionQuery:
-    def __init__(self, connection: Connection, digest: bytes):
+    def __init__(self, connection: Connection, digest: bytes, provider: str):
         self.connection = connection
         self.digest = digest
+        self.provider = provider
 
     def rows(self, statement: str, **params):
         # Zero actor rows means expired session. A NULL object means no match.
@@ -26,7 +27,8 @@ class SessionQuery:
             SELECT accessible.* FROM actor LEFT JOIN accessible ON true
             ORDER BY accessible.id
         """)
-        rows = self.connection.execute(query, {"digest": self.digest, **params}).mappings().all()
+        rows = self.connection.execute(
+            query, {"digest": self.digest, "provider": self.provider, **params}).mappings().all()
         if not rows:
             raise HTTPException(401, "Требуется вход")
         return rows if rows[0]["id"] is not None else []
@@ -44,4 +46,4 @@ def session_query(engine: Engine | None, request: Request):
     if engine is None or digest is None:
         raise HTTPException(401, "Требуется вход")
     with engine.begin() as connection:
-        yield SessionQuery(connection, digest)
+        yield SessionQuery(connection, digest, session_provider(request))

@@ -12,7 +12,7 @@ def main() -> None:
     parser.add_argument("config", nargs="?", type=Path, default=Path("local.example.toml"))
     args = parser.parse_args()
     settings = read_config(args.config)
-    uvicorn.run(create_app(local_login=settings.local_login), host=settings.host,
+    uvicorn.run(create_app(local_login=settings.local_login, oidc=settings.oidc), host=settings.host,
                 port=settings.port, proxy_headers=False, access_log=False)
 
 

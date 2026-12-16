@@ -11,10 +11,12 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .access import access_router
-from .auth import auth_router
+from .auth import LOCAL_PROVIDER, auth_router
 from .catalogs import catalog_router
+from .config import OidcSettings
 from .database import database_url
 from .meetings import meeting_router
+from .oidc import oidc_router
 from .participations import participation_router
 from .plans import plan_router
 from .projects import project_router
@@ -24,8 +26,11 @@ class Health(BaseModel):
     status: Literal["ok"]
 
 
-def create_app(*, local_login: bool = False) -> FastAPI:
-    engine = create_engine(database_url("fttc_app"), hide_parameters=True) if local_login else None
+def create_app(*, local_login: bool = False, oidc: OidcSettings | None = None) -> FastAPI:
+    if local_login and oidc is not None:
+        raise ValueError("Тестовый вход и OIDC не включаются одновременно")
+    signs_in = local_login or oidc is not None
+    engine = create_engine(database_url("fttc_app"), hide_parameters=True) if signs_in else None
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -34,6 +39,7 @@ def create_app(*, local_login: bool = False) -> FastAPI:
             engine.dispose()
 
     api = FastAPI(title="FTTC PROF DEV HUB", lifespan=lifespan)
+    api.state.auth_provider = LOCAL_PROVIDER if local_login else oidc.issuer if oidc else None
     if local_login:
         api.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
@@ -52,7 +58,9 @@ def create_app(*, local_login: bool = False) -> FastAPI:
     async def health() -> Health:
         return Health(status="ok")
 
-    api.include_router(auth_router(engine))
+    api.include_router(auth_router(engine, local_login=local_login, oidc_login=oidc is not None))
+    if oidc is not None:
+        api.include_router(oidc_router(engine, oidc))
     api.include_router(access_router(engine))
     api.include_router(plan_router(engine))
     api.include_router(meeting_router(engine))

@@ -18,5 +18,23 @@ services:
       timeout: 5s
       retries: 30
 
+  # Stand-in for ITMO ID in development and CI: realm "fttc" with synthetic users.
+  keycloak:
+    profiles: [oidc]
+    image: quay.io/keycloak/keycloak:26.0.7
+    command: ["start-dev", "--import-realm", "--health-enabled=true"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: local-keycloak-example
+    ports:
+      - "127.0.0.1:58080:8080"
+    volumes:
+      - ./dev/keycloak:/opt/keycloak/data/import:ro
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 3s
+      timeout: 5s
+      retries: 60
+
 volumes:
   pgdata:
