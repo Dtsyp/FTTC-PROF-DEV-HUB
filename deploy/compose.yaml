@@ -26,16 +26,45 @@ services:
       timeout: 5s
       retries: 30
 
-  migrate:
-    build: ..
-    image: fttc-app:latest
-    command: ["alembic", "upgrade", "head"]
+  # The demo keeps its fictional data in a separate database, never in the pilot one.
+  demo-db:
+    image: postgres:17.12
     environment:
-      <<: *db-env
-      FTTC_MIGRATOR_PASSWORD: ${FTTC_MIGRATOR_PASSWORD:?missing migrator password}
+      FTTC_SITE_MODE: ${FTTC_SITE_MODE:-pilot}
+      PGPASSWORD: ${FTTC_ADMIN_PASSWORD:?missing admin password}
+    command:
+      - sh
+      - -ec
+      - |
+        [ "$$FTTC_SITE_MODE" = demo ] || exit 0
+        psql -h db -U postgres -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = 'fttc_demo'" | grep -q 1 && exit 0
+        psql -h db -U postgres -d postgres -v ON_ERROR_STOP=1 \
+          -c "CREATE DATABASE fttc_demo OWNER fttc_migrator" \
+          -c "REVOKE ALL ON DATABASE fttc_demo FROM PUBLIC" \
+          -c "GRANT CONNECT ON DATABASE fttc_demo TO fttc_app"
     depends_on:
       db:
         condition: service_healthy
+
+  migrate:
+    build: ..
+    image: fttc-app:latest
+    environment:
+      <<: *db-env
+      FTTC_SITE_MODE: ${FTTC_SITE_MODE:-pilot}
+      FTTC_MIGRATOR_PASSWORD: ${FTTC_MIGRATOR_PASSWORD:?missing migrator password}
+    command:
+      - sh
+      - -ec
+      - |
+        alembic upgrade head
+        if [ "$$FTTC_SITE_MODE" = demo ]; then
+          FTTC_DB_NAME=fttc_demo alembic upgrade head
+          python -m app.site prepare-demo
+        fi
+    depends_on:
+      demo-db:
+        condition: service_completed_successfully
 
   app:
     build: ..
@@ -44,6 +73,10 @@ services:
     environment:
       <<: *db-env
       FTTC_APP_PASSWORD: ${FTTC_APP_PASSWORD:?missing app password}
+      FTTC_SITE_MODE: ${FTTC_SITE_MODE:-pilot}
+      FTTC_PUBLIC_HOSTNAME: ${FTTC_SITE_ADDRESS:-:80}
+      FTTC_DEMO_PASSWORD: ${FTTC_DEMO_PASSWORD:-}
+      FTTC_RELEASE_COMMIT: ${FTTC_RELEASE_COMMIT:-}
     depends_on:
       migrate:
         condition: service_completed_successfully

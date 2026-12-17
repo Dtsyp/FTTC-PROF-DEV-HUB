@@ -4,7 +4,7 @@ WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
-# vite writes to ../app/static/catalogs
+# vite writes the cabinet to ../app/static/catalogs and the demo login to ../app/demo_login_dist
 RUN npm run build
 
 FROM python:3.13.18-slim-bookworm
@@ -19,12 +19,12 @@ COPY alembic.ini ./
 COPY migrations ./migrations
 COPY app ./app
 COPY --from=frontend /src/app/static/catalogs ./app/static/catalogs
+COPY --from=frontend /src/app/demo_login_dist ./app/demo_login_dist
 RUN useradd --system --uid 10001 --no-create-home fttc
 USER fttc
 EXPOSE 8000
-HEALTHCHECK --interval=10s --timeout=3s --retries=6 \
-    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2)"]
-# app.main:app runs in pilot mode: local synthetic login stays disabled outside 127.0.0.1.
+HEALTHCHECK --interval=10s --timeout=3s --retries=6 CMD ["python", "-m", "app.healthcheck"]
+# FTTC_SITE_MODE selects pilot or demo (app/site.py); local synthetic login stays disabled outside 127.0.0.1.
 # The port is reachable only from the Compose network, so forwarded headers come from Caddy.
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", \
+CMD ["uvicorn", "app.site:application", "--factory", "--host", "0.0.0.0", "--port", "8000", \
      "--proxy-headers", "--forwarded-allow-ips", "*", "--no-access-log"]

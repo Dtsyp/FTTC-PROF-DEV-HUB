@@ -52,6 +52,8 @@ FTTC_ADMIN_PASSWORD=$(secret)
 FTTC_MIGRATOR_PASSWORD=$(secret)
 FTTC_APP_PASSWORD=$(secret)
 FTTC_SITE_ADDRESS=:80
+FTTC_SITE_MODE=pilot
+FTTC_DEMO_PASSWORD=$(secret)
 EOF
   chown "$deploy_user:$deploy_user" "$root/.env"
   chmod 0600 "$root/.env"

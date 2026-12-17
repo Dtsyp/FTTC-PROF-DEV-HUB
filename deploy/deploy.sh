@@ -17,10 +17,11 @@ git archive --format=tar "$sha" | ssh "$target" "set -e
   if [ -d /opt/fttc/src ]; then mv /opt/fttc/src /opt/fttc/src.old; fi
   mv /opt/fttc/src.new /opt/fttc/src
   cd /opt/fttc
+  # The demo reports the released commit on /api/demo/version.
+  export FTTC_RELEASE_COMMIT=$sha
   docker compose --env-file .env -f src/deploy/compose.yaml up -d --build --wait --remove-orphans
   # The Caddyfile bind mount still points to the previous checkout until the proxy is recreated.
   docker compose --env-file .env -f src/deploy/compose.yaml up -d --wait --no-deps --force-recreate proxy
-  docker compose --env-file .env -f src/deploy/compose.yaml exec -T app \
-    python -c \"import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8000/api/health').read().decode())\"
+  docker compose --env-file .env -f src/deploy/compose.yaml exec -T app python -m app.healthcheck
   docker image prune -f >/dev/null"
 echo "Deployed $sha"
