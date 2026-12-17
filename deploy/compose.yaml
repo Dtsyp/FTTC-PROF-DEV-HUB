@@ -67,8 +67,9 @@ services:
         condition: service_completed_successfully
 
   app:
-    build: ..
+    # Built once by migrate: two builds of one tag can collide in the containerd image store.
     image: fttc-app:${FTTC_STAND:-prod}
+    pull_policy: never
     restart: unless-stopped
     environment:
       <<: *db-env
