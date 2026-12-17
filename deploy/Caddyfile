@@ -1,0 +1,12 @@
+# ":80" serves plain HTTP by IP. A domain name (e.g. hub.example.itmo.ru) makes Caddy
+# obtain and renew a certificate itself and redirect HTTP to HTTPS.
+{$FTTC_SITE_ADDRESS} {
+	encode zstd gzip
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		X-Frame-Options DENY
+		-Server
+	}
+	reverse_proxy app:8000
+}
