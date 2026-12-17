@@ -1,5 +1,5 @@
-# Server stack for the ITMO VM. Started by deploy/deploy.sh from /opt/fttc:
-#   docker compose --env-file /opt/fttc/.env -f /opt/fttc/src/deploy/compose.yaml up -d --build --wait
+# One stand on the ITMO VM: prod (project fttc in /opt/fttc) or dev (project fttc-dev in /opt/fttc-dev).
+# Started by deploy/release.sh; the shared proxy in deploy/edge reaches the app as <stand>-app.
 name: fttc
 
 x-db-env: &db-env
@@ -48,7 +48,7 @@ services:
 
   migrate:
     build: ..
-    image: fttc-app:latest
+    image: fttc-app:${FTTC_STAND:-prod}
     environment:
       <<: *db-env
       FTTC_SITE_MODE: ${FTTC_SITE_MODE:-pilot}
@@ -68,7 +68,7 @@ services:
 
   app:
     build: ..
-    image: fttc-app:latest
+    image: fttc-app:${FTTC_STAND:-prod}
     restart: unless-stopped
     environment:
       <<: *db-env
@@ -80,24 +80,16 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+    networks:
+      default:
+      edge:
+        aliases:
+          - ${FTTC_STAND:-prod}-app
 
-  proxy:
-    image: caddy:2.10.2-alpine
-    restart: unless-stopped
-    environment:
-      FTTC_SITE_ADDRESS: ${FTTC_SITE_ADDRESS:-:80}
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    depends_on:
-      app:
-        condition: service_healthy
+networks:
+  edge:
+    external: true
+    name: fttc-edge
 
 volumes:
   pgdata:
-  caddy_data:
-  caddy_config:

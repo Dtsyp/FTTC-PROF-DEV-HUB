@@ -1,0 +1,83 @@
+name: Deploy
+
+# dev: every pull request from this repository is deployed to the dev stand; the latest push wins.
+# prod: the "Run workflow" button on main, after the browser and database checks pass.
+# Each GitHub environment holds its own SSH key; the prod environment accepts only the main branch.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dev:
+    # Pull requests from forks get no secrets and never reach the VM.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: dev
+      url: ${{ vars.FTTC_SITE_URL }}
+    concurrency:
+      group: fttc-deploy-dev
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Deploy the pull request head to dev
+        env:
+          SSH_KEY: ${{ secrets.FTTC_DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.FTTC_DEPLOY_KNOWN_HOSTS }}
+          TARGET: ${{ vars.FTTC_DEPLOY_TARGET }}
+        run: |
+          install -m 0700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 0600 ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          bash deploy/deploy.sh dev "$TARGET" HEAD
+
+  main-only:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refuse prod deploys from other branches
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::prod is deployed only from main, got $GITHUB_REF"
+            exit 1
+          fi
+  browser:
+    needs: main-only
+    uses: ./.github/workflows/local-web-app.yml
+  database:
+    needs: main-only
+    uses: ./.github/workflows/database.yml
+
+  prod:
+    needs: [browser, database]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: prod
+      url: ${{ vars.FTTC_SITE_URL }}
+    concurrency:
+      group: fttc-deploy-prod
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Deploy main to prod
+        env:
+          SSH_KEY: ${{ secrets.FTTC_DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.FTTC_DEPLOY_KNOWN_HOSTS }}
+          TARGET: ${{ vars.FTTC_DEPLOY_TARGET }}
+        run: |
+          install -m 0700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 0600 ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          bash deploy/deploy.sh prod "$TARGET" HEAD

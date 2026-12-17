@@ -1,27 +1,24 @@
 #!/usr/bin/env bash
-# Ship a committed revision to the VM and restart the stack. Run from the repository root:
-#   bash deploy/deploy.sh <user@host> [git-ref]
-# Only committed files are sent (git archive); /opt/fttc/.env and volumes stay on the server.
+# Ship a committed revision to a stand on the VM and restart it. Run from the repository root:
+#   bash deploy/deploy.sh <prod|dev> <user@host> [git-ref]
+# GitHub Actions runs it from .github/workflows/deploy.yml: dev for pull requests, prod from main.
+# Only committed files are sent (git archive); .env files and volumes stay on the server.
 set -euo pipefail
 
-target=${1:?usage: bash deploy/deploy.sh <user@host> [git-ref]}
-ref=${2:-HEAD}
+usage="usage: bash deploy/deploy.sh <prod|dev> <user@host> [git-ref]"
+stand=${1:?$usage}
+target=${2:?$usage}
+ref=${3:-HEAD}
+case $stand in
+  prod) root=/opt/fttc ;;
+  dev) root=/opt/fttc-dev ;;
+  *) echo "$usage" >&2; exit 2 ;;
+esac
 sha=$(git rev-parse --verify "$ref^{commit}")
 
-echo "Deploying $sha to $target"
+echo "Deploying $sha to $stand on $target"
 git archive --format=tar "$sha" | ssh "$target" "set -e
-  rm -rf /opt/fttc/src.new && mkdir -p /opt/fttc/src.new
-  tar -x -C /opt/fttc/src.new
-  echo $sha > /opt/fttc/src.new/REVISION
-  rm -rf /opt/fttc/src.old
-  if [ -d /opt/fttc/src ]; then mv /opt/fttc/src /opt/fttc/src.old; fi
-  mv /opt/fttc/src.new /opt/fttc/src
-  cd /opt/fttc
-  # The demo reports the released commit on /api/demo/version.
-  export FTTC_RELEASE_COMMIT=$sha
-  docker compose --env-file .env -f src/deploy/compose.yaml up -d --build --wait --remove-orphans
-  # The Caddyfile bind mount still points to the previous checkout until the proxy is recreated.
-  docker compose --env-file .env -f src/deploy/compose.yaml up -d --wait --no-deps --force-recreate proxy
-  docker compose --env-file .env -f src/deploy/compose.yaml exec -T app python -m app.healthcheck
-  docker image prune -f >/dev/null"
-echo "Deployed $sha"
+  rm -rf $root/src.new && mkdir -p $root/src.new
+  tar -x -C $root/src.new
+  bash $root/src.new/deploy/release.sh $stand $sha"
+echo "Deployed $sha to $stand"
