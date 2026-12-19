@@ -8,6 +8,10 @@ from pydantic import BaseModel, ConfigDict, Field, HttpUrl, StringConstraints, m
 from sqlalchemy import Engine
 from sqlalchemy.exc import IntegrityError
 
+from .catalog_review import (
+    EDITOR, REVISION_COLUMNS, REVISION_JOIN, EditorOptions, Review, check_labels, lock_card,
+    options, record, require_ready, review,
+)
 from .auth import EDIT_HEADER, edit_action
 from .scope import SessionQuery, session_query
 
@@ -24,6 +28,8 @@ class CatalogFields(BaseModel):
     starts_on: date | None
     ends_on: date | None
     source_url: HttpUrl | None
+    card_type: str | None = None
+    tracks: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def valid_period(self) -> Self:
@@ -43,7 +49,7 @@ class CatalogConflict(BaseModel):
 
 class CardEdit(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    title: str = Field(min_length=1, max_length=300, pattern=r"^[^\x00]*$")
+    title: Title
 
 
 class CardTitle(BaseModel):
@@ -61,6 +67,18 @@ class CatalogCard(CardTitle):
     favorite: bool
     time_group: Literal["current", "past", "unknown"]
     can_edit: bool
+
+
+class CardDetail(CatalogCard):
+    review: Review | None = None
+
+
+class ReviewItem(CatalogCard):
+    review: Review
+
+
+class ReviewQueue(BaseModel):
+    items: list[ReviewItem]
 
 
 class CatalogList(BaseModel):
@@ -85,10 +103,19 @@ CARD_COLUMNS = """
 """
 VISIBLE = "(item.published OR viewer.can_edit)"
 DETAIL = f"""
-    SELECT {CARD_COLUMNS} FROM ({VIEWER}) viewer
+    SELECT {CARD_COLUMNS}, {REVISION_COLUMNS} FROM ({VIEWER}) viewer
     JOIN hub.catalog_cards item ON {VISIBLE} AND item.id = :id
+    {REVISION_JOIN.format(permission="viewer.can_edit")}
 """
-EDITOR = "actor JOIN hub.catalog_editors editor ON editor.profile_id = actor.id"
+Version = Annotated[int, Query(ge=1)]
+CONFLICT = {409: {
+    "model": CatalogConflict,
+    "description": "Карточку изменили либо сохранение нарушает условия публикации",
+    "headers": {"X-FTTC-Conflict": {
+        "description": "Присутствует при несовпадении версии редактируемой карточки",
+        "schema": {"type": "string", "enum": ["stale-version"]},
+    }},
+}}
 
 
 def write_card(query: SessionQuery, statement: str, **params):
@@ -120,10 +147,33 @@ def catalog_router(engine: Engine | None) -> APIRouter:
                 ) AS items FROM ({VIEWER}) viewer
             """)
 
-    @router.get("/{object_id}", response_model=CatalogCard)
+    @router.get("/editor-options", response_model=EditorOptions)
+    def editor_options(request: Request):
+        with session_query(engine, request) as query:
+            return options(query)
+
+    @router.get("/review", response_model=ReviewQueue)
+    def review_queue(request: Request):
+        with session_query(engine, request) as query:
+            result = query.one(f"""
+                SELECT viewer.id, ARRAY(
+                    SELECT to_jsonb(card) FROM (
+                        SELECT {CARD_COLUMNS}, {REVISION_COLUMNS}
+                        FROM hub.catalog_cards item {REVISION_JOIN.format(permission="true")}
+                        WHERE NOT item.published
+                        ORDER BY rev.recorded_at DESC NULLS LAST, item.id
+                    ) card
+                ) AS items FROM ({VIEWER}) viewer WHERE viewer.can_edit
+            """)
+            return {"items": [card | {"review": review(card)} for card in result["items"]]}
+
+    @router.get("/{object_id}", response_model=CardDetail, response_model_exclude_unset=True)
     def get_card(object_id: UUID, request: Request):
         with session_query(engine, request) as query:
-            return query.one(DETAIL, id=object_id)
+            card = query.one(DETAIL, id=object_id)
+            if card["can_edit"]:
+                card["review"] = review(card)
+            return card
 
     def favorite(query: SessionQuery, card_id: UUID, save: bool):
         # Publication cannot change between verification and write. Resolve the
@@ -160,57 +210,65 @@ def catalog_router(engine: Engine | None) -> APIRouter:
     @router.post("", response_model=CatalogCard, status_code=201, dependencies=edit, openapi_extra=EDIT_HEADER)
     def create_card(body: CatalogFields, request: Request):
         with session_query(engine, request) as query:
+            fields = body.model_dump(mode="json")
+            check_labels(query, fields)
             created = query.one(f"""
                 INSERT INTO hub.catalog_cards (title, catalog_kind, starts_on, ends_on, source_url)
                 SELECT :title, :catalog_kind, :starts_on, :ends_on, :source_url FROM {EDITOR}
                 RETURNING id
-            """, **body.model_dump(mode="json"))
+            """, **fields)
+            record(query, created["id"], "create", fields)
             return query.one(DETAIL, id=created["id"])
 
     @router.put("/{object_id}", response_model=CatalogCard, dependencies=edit, openapi_extra=EDIT_HEADER,
-                responses={409: {
-                    "model": CatalogConflict,
-                    "description": "Карточку изменили либо сохранение нарушает условия публикации",
-                    "headers": {"X-FTTC-Conflict": {
-                        "description": "Присутствует при несовпадении версии редактируемой карточки",
-                        "schema": {"type": "string", "enum": ["stale-version"]},
-                    }},
-                }})
-    def replace_fields(object_id: UUID, version: Annotated[int, Query(ge=1)],
-                       body: CatalogFields, request: Request):
+                responses=CONFLICT)
+    def replace_fields(object_id: UUID, version: Version, body: CatalogFields, request: Request):
         with session_query(engine, request) as query:
-            current = query.one(f"""
-                SELECT item.id, item.version FROM hub.catalog_cards AS item CROSS JOIN {EDITOR}
-                WHERE item.id = :id FOR UPDATE OF item
-            """, id=object_id)
-            if current["version"] != version:
-                raise HTTPException(409, "Карточку уже изменили. Откройте актуальную версию",
-                                    headers={"X-FTTC-Conflict": "stale-version"})
+            current = lock_card(query, object_id, version)
+            fields = body.model_dump(mode="json")
+            # Older clients omit the classification. Only explicit null / [] clears it.
+            for key in ("card_type", "tracks"):
+                if key not in body.model_fields_set:
+                    fields[key] = current[key]
+            check_labels(query, fields)
+            if current["published"]:
+                require_ready(fields)
             write_card(query, f"""
                 UPDATE hub.catalog_cards AS item SET title = :title, catalog_kind = :catalog_kind,
                     starts_on = :starts_on, ends_on = :ends_on, source_url = :source_url,
                     version = item.version + 1
                 FROM {EDITOR} WHERE item.id = :id RETURNING item.id
-            """, id=object_id, **body.model_dump(mode="json"))
+            """, id=object_id, **fields)
+            record(query, object_id, "edit", fields)
             return query.one(DETAIL, id=object_id)
 
-    @router.put("/{object_id}/publication", response_model=CatalogCard, dependencies=edit, openapi_extra=EDIT_HEADER,
-                responses={409: {"model": CatalogConflict, "description": "Заполните обязательные поля"}})
-    def set_publication(object_id: UUID, body: Publication, request: Request):
+    @router.put("/{object_id}/publication", response_model=CatalogCard, dependencies=edit,
+                openapi_extra=EDIT_HEADER, responses=CONFLICT)
+    def set_publication(object_id: UUID, version: Version, body: Publication, request: Request):
         with session_query(engine, request) as query:
-            write_card(query, f"""
-                UPDATE hub.catalog_cards AS item SET published = :published,
-                    version = item.version + CASE WHEN item.published <> :published THEN 1 ELSE 0 END
-                FROM {EDITOR} WHERE item.id = :id RETURNING item.id
-            """, id=object_id, published=body.published)
+            current = lock_card(query, object_id, version)
+            if body.published:
+                require_ready(current)
+            if body.published != current["published"]:
+                write_card(query, f"""
+                    UPDATE hub.catalog_cards AS item SET published = :published, version = item.version + 1
+                    FROM {EDITOR} WHERE item.id = :id RETURNING item.id
+                """, id=object_id, published=body.published)
+                record(query, object_id, "publish" if body.published else "withdraw", current)
             return query.one(DETAIL, id=object_id)
 
-    @router.patch("/{object_id}", response_model=CardTitle, dependencies=edit, openapi_extra=EDIT_HEADER)
-    def edit_title(object_id: UUID, body: CardEdit, request: Request):
+    @router.patch("/{object_id}", response_model=CardTitle, dependencies=edit, openapi_extra=EDIT_HEADER,
+                  responses=CONFLICT)
+    def edit_title(object_id: UUID, version: Version, body: CardEdit, request: Request):
         with session_query(engine, request) as query:
-            return write_card(query, f"""
+            current = lock_card(query, object_id, version)
+            if current["published"]:
+                require_ready(current | {"title": body.title})
+            result = write_card(query, f"""
                 UPDATE hub.catalog_cards AS item SET title = :title, version = item.version + 1
                 FROM {EDITOR} WHERE item.id = :id RETURNING item.id, item.title
             """, id=object_id, title=body.title)
+            record(query, object_id, "edit", current)
+            return result
 
     return router

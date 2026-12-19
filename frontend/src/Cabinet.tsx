@@ -12,6 +12,8 @@ import { ProjectBoard, ProjectDetail, ProjectForm } from './Projects';
 import { ParticipationDetail, ParticipationList } from './Participation';
 import { AchievementDetail, AchievementForm, Portfolio } from './Achievements';
 import { Calendar } from './Calendar';
+import { CatalogReview } from './CatalogReview';
+import { CardForm } from './CardForm';
 import { CatalogDetail, CatalogList } from './Catalog';
 import { ReadError } from './ReadError';
 import { Plans } from './Plans';
@@ -72,7 +74,10 @@ function Content({ profile, section }: { profile: Profile; section: string }) {
       break;
     case 'projects': return !id ? <ProjectBoard mine={params.get('mine') === 'true'} />
       : id === 'new' ? <ProjectForm /> : <ProjectDetail id={id} />;
-    case 'catalogs': return !id || id === 'new' ? <CatalogList teacher={teacher} create={!!id} /> : <CatalogDetail id={id} teacher={teacher} />;
+    case 'catalogs':
+      if (id === 'review') return <CatalogReview />;
+      if (id === 'new') return <CardForm />;
+      return id ? <CatalogDetail id={id} teacher={teacher} /> : <CatalogList teacher={teacher} />;
   }
   return <section className="panel"><h1>Раздел недоступен</h1><Link to="/">На главную</Link></section>;
 }

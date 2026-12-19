@@ -84,6 +84,11 @@ class ParticipationTest(unittest.TestCase):
                                         data={"extra_tracks": ["extra_1"]}).status, 204)
         return plan
 
+    def publication(self, path, published):
+        version = self.editor.get(path).json()["version"]
+        return self.editor.put(path + "/publication", headers=EDIT, params={"version": version},
+                               data={"published": published})
+
     def card(self, kind, published=True):
         fields = {"title": TITLES[kind], "catalog_kind": kind, "source_url": f"https://example.invalid/{kind}",
                   "starts_on": DATE if kind == "external" else None, "ends_on": None}
@@ -92,7 +97,7 @@ class ParticipationTest(unittest.TestCase):
         card = reply.json()
         self.cards.append(card["id"])
         if published:
-            reply = self.editor.put(f"{CATALOG}/{card['id']}/publication", headers=EDIT, data={"published": True})
+            reply = self.publication(f"{CATALOG}/{card['id']}", True)
             self.assertEqual(reply.status, 200, reply.text())
             card = reply.json()
         return card
@@ -249,7 +254,7 @@ class ParticipationTest(unittest.TestCase):
         body = self.fields(plan, card)
         self.assertEqual(owner.put(plan_path, headers=EDIT, data=body).status, 404)
         self.assertEqual(self.db_state(card["id"]), [])
-        card = self.editor.put(f"{CATALOG}/{card['id']}/publication", headers=EDIT, data={"published": True}).json()
+        card = self.publication(f"{CATALOG}/{card['id']}", True).json()
         self.assertEqual(owner.put(plan_path, headers=EDIT, data=body).status, 409)
         body = self.fields(plan, card)
         for change, status in (({"plan_id": peer_plan}, 404), ({"plan_id": unprepared}, 409),
@@ -468,8 +473,9 @@ class ParticipationTest(unittest.TestCase):
         self.assertEqual(owner.put(favorite, headers=EDIT).status, 204)
         self.assertNotIn(record, peer.get("/api/calendar?owner_id=" + actor).text())
         self.assertEqual(peer.get(PERSONAL + "/" + record).status, 404)
-        self.assertEqual(self.editor.put(path + "/publication", data={"published": False}, headers=EDIT).status, 200)
-        self.assertEqual(self.editor.patch(path, headers=EDIT, data={"title": "SYN-HIDDEN"}).status, 200)
+        self.assertEqual(self.publication(path, False).status, 200)
+        self.assertEqual(self.editor.patch(path, params={"version": self.editor.get(path).json()["version"]},
+                                           headers=EDIT, data={"title": "SYN-HIDDEN"}).status, 200)
         self.assertEqual(owner.get(path).status, 404)
         self.assertEqual(owner.put(favorite, headers=EDIT).status, 404)
         self.assertEqual(owner.delete(favorite, headers=EDIT).status, 404)
@@ -529,7 +535,7 @@ class ParticipationTest(unittest.TestCase):
         self.assertEqual(requests, [endpoint, BASE + CATALOG] * 2)
         page.get_by_role("button", name="Избранное", exact=True).click()
         # A denied write must clear the old list and its count even if the next read fails.
-        self.assertEqual(self.editor.put(path + "/publication", headers=EDIT, data={"published": False}).status, 200)
+        self.assertEqual(self.publication(path, False).status, 200)
         page.route(BASE + CATALOG, lambda r: r.fulfill(status=503, json={"detail": "SYN-RETRY"}), times=1)
         button.click()
         expect(page.get_by_role("alert")).to_contain_text("SYN-RETRY")
@@ -627,7 +633,7 @@ class ParticipationTest(unittest.TestCase):
         active, listed = old_calendar.fetch(), old_list.fetch()
         self.assertIn(card["id"], listed.text())
         self.assertIn(card["title"], active.text())
-        self.assertEqual(self.editor.put(path + "/publication", headers=EDIT, data={"published": False}).status, 200)
+        self.assertEqual(self.publication(path, False).status, 200)
         calendar.get_by_role("button", name="Обновить").click()
         favorites.evaluate("window.dispatchEvent(new Event('focus'))")
         expect(calendar.get_by_text("Карточка недоступна", exact=True)).to_be_visible()
@@ -667,7 +673,8 @@ class ParticipationTest(unittest.TestCase):
         school = self.move_card(self.card("internal"), "2026-12-19")
         forum = self.move_card(self.card("external"), "2026-12-28")
         idea = self.card("internal")
-        self.editor.patch(f"{CATALOG}/{idea['id']}", headers=EDIT, data={"title": "Школа устного перевода"})
+        self.editor.patch(f"{CATALOG}/{idea['id']}", params={"version": idea["version"]},
+                          headers=EDIT, data={"title": "Школа устного перевода"})
         page = ctx.new_page()
         page.clock.set_fixed_time("2026-12-18T21:00:00Z")
         page.goto("/catalogs")
@@ -771,7 +778,7 @@ class ParticipationTest(unittest.TestCase):
                 self.assertEqual((changed["plan_id"], changed["track"], changed["due_date"], changed["version"]),
                                  (old, "learning", september, 0))
                 self.assertEqual(owner.put(path + "/cancel", headers=EDIT, data=cancel).status, 409)
-                self.editor.put(url + "/publication", headers=EDIT, data={"published": False})
+                self.publication(url, False)
                 saved = owner.get(path).json()
                 self.assertIsNone(saved["current_card"])
                 self.assertTrue(saved["active"])
@@ -785,7 +792,7 @@ class ParticipationTest(unittest.TestCase):
                 for reader in (owner, boss):
                     self.assertEqual(reader.get(child).status, 404)
                     self.assertEqual(reader.get("/api/plans/" + old).json()["activities"], [])
-                published = self.editor.put(url + "/publication", headers=EDIT, data={"published": True}).json()
+                published = self.publication(url, True).json()
                 self.assertEqual(owner.put(path + "/replan", headers=EDIT, data=replan).status, 409)
                 replan["card_version"] = published["version"]
                 for override, status in (({"plan_id": foreign}, 404), ({"track": "extra_2"}, 409),
@@ -1037,7 +1044,7 @@ class ParticipationTest(unittest.TestCase):
         expect(page.get_by_label("Год начала")).to_be_visible()
         plan = self.plan(ctx.request)
         record = self.plan_from_card(page, card, plan)
-        self.editor.put(f"{CATALOG}/{card['id']}/publication", headers=EDIT, data={"published": False})
+        self.publication(f"{CATALOG}/{card['id']}", False)
         page.goto("/participations/" + record)
         expect(page.get_by_text("Карточка снята с публикации", exact=False)).to_be_visible()
         expect(page.get_by_text("Запланировано", exact=True)).to_be_visible()

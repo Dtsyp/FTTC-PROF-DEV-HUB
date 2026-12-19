@@ -107,7 +107,29 @@ class MigrationTest(unittest.TestCase):
             """)).one()
             self.assertEqual(tuple(privileges), (False, False, False, False))
 
+        with app.begin() as conn:
+            self.assertEqual(conn.scalar(text("SELECT count(*) FROM hub.catalog_revisions")), 0)
+            conn.execute(text("""
+                INSERT INTO hub.catalog_revisions
+                    (card_id, version, action, actor_id, edited_by, state, title, card_type, tracks)
+                VALUES (:card, 1, 'edit', :author, :author, 'unknown', 'SYN-LEGACY-CARD', NULL, '{learning}')
+            """), {"card": card, "author": profile})
+        alembic("downgrade", "0012_manual_achievements")
+        with app.connect() as conn:
+            self.assertFalse(conn.scalar(text("""
+                SELECT has_table_privilege('hub.catalog_saved_0013', 'SELECT')
+                    OR has_any_column_privilege('hub.catalog_saved_0013', 'INSERT')
+            """)))
+        alembic("upgrade", "head")
+        with migrator.begin() as conn:
+            self.assertEqual(conn.execute(text("""
+                SELECT card_id, version, edited_by, state, tracks FROM hub.catalog_revisions
+            """)).one(), (card, 1, profile, 'unknown', ['learning']))
+            conn.execute(text("DELETE FROM hub.catalog_revisions WHERE card_id = :id"), {"id": card})
+
         for statement in (
+            "UPDATE hub.catalog_revisions SET title = title",
+            "DELETE FROM hub.catalog_revisions",
             "ALTER TABLE hub.migration_probe ADD COLUMN forbidden integer",
             "DELETE FROM public.alembic_version",
             "UPDATE hub.profiles SET active = false",

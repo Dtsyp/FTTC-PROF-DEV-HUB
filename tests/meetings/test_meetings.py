@@ -280,7 +280,8 @@ class MeetingTest(unittest.TestCase):
                            headers=EDIT).json()
         self.cards.append(card["id"])
         catalog = "/api/catalog-cards/" + card["id"]
-        version = editor.put(catalog + "/publication", headers=EDIT, data={"published": True}).json()["version"]
+        version = editor.put(catalog + "/publication", params={"version": card["version"]},
+                                    headers=EDIT, data={"published": True}).json()["version"]
         record = teacher.put(catalog + "/participation", headers=EDIT, data={"plan_id": plan, "card_version": version,
                              "track": track, "kind": "event", "due_date": "2027-05-20"}).json()["id"]
         return plan, catalog, record, editor
@@ -520,8 +521,11 @@ class MeetingTest(unittest.TestCase):
         refresh(True)
         expect(event_row).to_contain_text("отмечено преподавателем", ignore_case=True)
         self.screenshot(page, "comparison")
-        self.assertEqual(editor.patch(catalog, headers=EDIT, data={"title": "Новая программа форума"}).status, 200)
-        self.assertEqual(editor.put(catalog + "/publication", headers=EDIT, data={"published": False}).status, 200)
+        version = editor.get(catalog).json()["version"]
+        self.assertEqual(editor.patch(catalog, params={"version": version}, headers=EDIT,
+                                       data={"title": "Новая программа форума"}).status, 200)
+        self.assertEqual(editor.put(catalog + "/publication", params={"version": version + 1},
+                                    headers=EDIT, data={"published": False}).status, 200)
         refresh(True)
         personal.get_by_role("button", name="Снять отметку участия", exact=True).click()
         expect(personal.get_by_role("button", name="Отметить участие", exact=True)).to_be_visible()

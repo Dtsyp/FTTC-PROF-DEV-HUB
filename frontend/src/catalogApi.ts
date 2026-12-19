@@ -5,6 +5,10 @@ import type { components } from './schema';
 import { offline, assertCurrentSession, http, queryClient, readVisible } from './session';
 
 export type Card = components['schemas']['CatalogCard'];
+export type Detail = components['schemas']['CardDetail'];
+export type Review = components['schemas']['Review'];
+type Queue = components['schemas']['ReviewQueue'];
+type Options = components['schemas']['EditorOptions'];
 export type Fields = components['schemas']['CatalogFields'];
 type List = components['schemas']['CatalogList'];
 type Publication = components['schemas']['Publication'];
@@ -12,18 +16,29 @@ const collection = '/catalog-cards';
 const listKey = ['catalogs', 'list'] as const;
 const detailKey = (id: string) => ['catalogs', 'card', id] as const;
 
-export function useCatalogList(create = false) {
-  return useQuery({ queryKey: create ? ['catalogs', 'create'] : listKey, queryFn: ({ signal }) => readVisible<List>(collection, signal) });
+const queueKey = ['catalogs', 'review'] as const;
+const optionsKey = ['catalogs', 'editor-options'] as const;
+
+export function useReviewQueue() {
+  return useQuery({ queryKey: queueKey, queryFn: ({ signal }) => readVisible<Queue>(collection + '/review', signal) });
+}
+
+export function useEditorOptions() {
+  return useQuery({ queryKey: optionsKey, queryFn: ({ signal }) => readVisible<Options>(collection + '/editor-options', signal) });
+}
+
+export function useCatalogList() {
+  return useQuery({ queryKey: listKey, queryFn: ({ signal }) => readVisible<List>(collection, signal) });
 }
 
 export function useCatalogCard(id: string) {
-  return useQuery({ queryKey: detailKey(id), queryFn: ({ signal }) => readVisible<Card>(collection + '/' + id, signal) });
+  return useQuery({ queryKey: detailKey(id), queryFn: ({ signal }) => readVisible<Detail>(collection + '/' + id, signal) });
 }
 
 type Change =
   | { action: 'create'; fields: Fields }
   | { action: 'save'; id: string; version: number; fields: Fields }
-  | { action: 'publish'; id: string; publication: Publication };
+  | { action: 'publish'; id: string; version: number; publication: Publication };
 
 export function useCatalogChange() {
   return useMutation({
@@ -31,7 +46,7 @@ export function useCatalogChange() {
       const path = change.action === 'create' ? collection : collection + '/' + change.id;
       const response = await http.request<Card>({
         url: change.action === 'publish' ? path + '/publication' : path,
-        params: change.action === 'save' ? { version: change.version } : undefined,
+        params: change.action !== 'create' ? { version: change.version } : undefined,
         method: change.action === 'create' ? 'POST' : 'PUT',
         headers: { 'X-FTTC-Action': 'edit' },
         data: change.action === 'publish' ? change.publication : change.fields,
@@ -40,15 +55,29 @@ export function useCatalogChange() {
     },
     onSuccess: async (card, change) => {
       if (change.action === 'create') {
-        if (card) await refreshCards('publication', card.id);
+        if (card) await refreshCards('draft', card.id);
         return;
       }
+      // A successful write can be followed by a failed read. Retire the old
+      // checks without recreating a closed view or rolling back a newer version.
+      if (card) {
+        const queryKey = detailKey(change.id);
+        await queryClient.cancelQueries({ queryKey });
+        assertCurrentSession();
+        queryClient.setQueryData<Detail | null>(queryKey, current =>
+          current?.can_edit && current.version < card.version ? { ...card, review: null } : current);
+      }
       const withdrawn = change.action === 'publish' && !change.publication.published;
-      await refreshCards(withdrawn ? 'withdrawn' : 'publication', change.id);
+      const draft = change.action === 'save' && card && !card.published;
+      if (withdrawn) await refreshCards('withdrawn', change.id, true, card?.version);
+      else await refreshCards(draft ? 'draft' : 'publication', change.id);
     },
     onError: async (error, change) => {
+      if (change.action === 'publish' && axios.isAxiosError(error) && error.response?.status === 409) {
+        await queryClient.invalidateQueries({ queryKey: detailKey(change.id) });
+      }
       if (!denied(error)) return;
-      if (change.action === 'create') await queryClient.resetQueries({ queryKey: ['catalogs', 'create'] });
+      if (change.action === 'create') await queryClient.resetQueries({ queryKey: optionsKey });
       else await refreshCards('denied', change.id);
     },
   });
@@ -58,24 +87,31 @@ function denied(error: unknown) {
   return axios.isAxiosError(error) && [403, 404].includes(error.response?.status ?? 0);
 }
 
-const updates = ['favorites', 'publication', 'withdrawn', 'denied'] as const;
+const updates = ['favorites', 'draft', 'publication', 'withdrawn', 'denied'] as const;
 type Update = typeof updates[number];
 // Send only an invalidation, never persist personal IDs or card data in storage.
 const channel = !offline && 'BroadcastChannel' in window ? new BroadcastChannel('fttc-catalog') : null;
 channel?.addEventListener('message', ({ data }) => {
   if (typeof data?.id === 'string' && updates.includes(data.update)) {
-    void refreshCards(data.update, data.id, false);
+    void refreshCards(data.update, data.id, false, data.version);
   }
 });
 window.addEventListener('pagehide', () => channel?.close());
 
-async function refreshCards(update: Update, id: string, broadcast = true) {
+async function refreshCards(update: Update, id: string, broadcast = true, version?: number) {
   assertCurrentSession();
-  if (broadcast) channel?.postMessage({ update, id });
+  if (broadcast) channel?.postMessage({ update, id, version });
+  if (update !== 'favorites') {
+    if (update === 'denied') void queryClient.resetQueries({ queryKey: queueKey });
+    else {
+      await queryClient.cancelQueries({ queryKey: queueKey });
+      void queryClient.invalidateQueries({ queryKey: queueKey });
+    }
+  }
   // Never unmount an unrelated edit or planning form in another tab.
   function affected({ queryKey: [resource, view, target], state }: Query) {
     if (resource === 'catalogs') return view === 'list' || (view === 'card' && target === id);
-    if (update === 'favorites' || resource !== 'participations') return false;
+    if (update === 'favorites' || update === 'draft' || resource !== 'participations') return false;
     if (view === 'detail') return !state.data || (state.data as Participation).card_id === id;
     return view === 'calendar' || (view === 'list' && (!target || target === id));
   }
@@ -92,7 +128,11 @@ async function refreshCards(update: Update, id: string, broadcast = true) {
     if (!editor) return reset;
     await queryClient.cancelQueries({ queryKey });
     assertCurrentSession();
-    queryClient.setQueryData<Card>(queryKey, card => card && { ...card, published: false, favorite: false });
+    queryClient.setQueryData<Detail>(queryKey, card => {
+      // A delayed withdrawal can arrive after a subsequent republication.
+      if (!card || (version !== undefined && card.version > version)) return card;
+      return { ...card, published: false, favorite: false, review: null };
+    });
     await Promise.all([reset, queryClient.invalidateQueries({ queryKey })]);
     return;
   }
