@@ -124,3 +124,28 @@ class PreviewTest(unittest.TestCase):
         expect(page.locator(".calendar-lists")).to_be_visible()
         expect(page.locator(".agenda")).not_to_contain_text("Обратная связь на занятиях по английскому")
         self.assertEqual(requests, [])
+
+    def test_manual_portfolio_offline(self):
+        browser = self.enterContext(sync_playwright()).chromium.launch()
+        self.addCleanup(browser.close)
+        page = browser.new_page(offline=True)
+        requests = []
+        page.on("request", lambda req: requests.append(req.url) if req.url.startswith("http") else None)
+        page.goto(Path("frontend/dist/FTTC-Cabinet.html").resolve().as_uri())
+        page.get_by_role("link", name="Портфолио", exact=True).click()
+        page.get_by_text("Добавить достижение").click()
+        page.locator('[name="kind"]').select_option("mentoring")
+        page.locator('[name="track"]').select_option("learning")
+        for name, value in (("title", "SYN-MENTOR"), ("role", "Куратор"),
+                            ("starts_on", "2026-03-14"), ("organization", "Кафедра")):
+            page.locator(f'[name="{name}"]').fill(value)
+        page.get_by_text("Сохранить достижение").click()
+        page.get_by_text("Редактировать", exact=True).click()
+        page.locator('[name="role"]').fill("Наставник")
+        page.get_by_text("Сохранить изменения").click()
+        expect(page.get_by_text("Версия 2")).to_be_visible()
+        page.get_by_text("К портфолио").click()
+        expect(page.locator(".personal-entries")).to_contain_text("Наставник")
+        page.get_by_role("button", name="Руководитель", exact=True).click()
+        expect(page.get_by_text("SYN-MENTOR")).to_have_count(0)
+        self.assertEqual(requests, [])

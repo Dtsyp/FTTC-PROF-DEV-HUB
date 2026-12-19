@@ -1,15 +1,18 @@
 // Loaded exclusively by the offline entry point. Unsupported paths never fall back to XHR.
 import { AxiosError, type AxiosAdapter } from 'axios';
+import kinds from '../../app/achievement_types.json';
 import { http } from '../src/session';
 import type { components } from '../src/schema';
 import {
-  cards, employees, manual, meeting, meetings, newPlan, participation, plans, project, projects,
+  cards, employees, manual, meeting, meetings, newPlan, nextId, participation, plans, project, projects,
   records, supervisor, teacher,
 } from './fixtures';
 
 type Schema = components['schemas'];
 type Plan = Schema['AnnualPlan'];
 type Role = 'teacher' | 'supervisor';
+const achievements = new Map<string, Schema['Achievement']>();
+const commands = new Map<string, { id: string; data: string }>();
 const favorites = new Set<string>();
 const receipts = new Map<string, string>();
 const list = <T>(items: T[]) => ({ items, total: items.length });
@@ -52,6 +55,27 @@ function adapterFor(role: Role): AxiosAdapter {
     if (pathname === '/health') return reply({ status: 'ok' });
     if (pathname === '/auth/options') return reply({ local_login: false });
     if (pathname === '/auth/logout') return reply(null, 204);
+
+    if (resource === 'achievements' && teaching) {
+      const tracks = Object.fromEntries(plans[0].tracks.map(track => [track.code, track.name]));
+      if (read && id === 'options') return reply({ kinds, tracks });
+      if (read && !id) return reply([...achievements.values()].sort((a, b) => b.starts_on.localeCompare(a.starts_on)));
+      const old = achievements.get(id);
+      if (read) return reply(old ?? fail());
+      if (fields.expected_profile !== actor.id || (id && !old)) fail();
+      const receipt = commands.get(fields.request_id);
+      const data = JSON.stringify([id, fields]);
+      if (receipt) return receipt.data === data ? reply(achievements.get(receipt.id)) : fail(409);
+      if (old && old.version !== fields.version) fail(409, 'Запись уже изменилась.');
+      const { request_id, expected_profile, ...values } = fields;
+      const item: Schema['Achievement'] = {
+        ...values, id: old?.id ?? nextId(), version: (old?.version ?? 0) + 1, origin: 'manual',
+        track_name: tracks[fields.track], kind_name: kinds[fields.kind as keyof typeof kinds],
+      };
+      commands.set(request_id, { id: item.id, data });
+      achievements.set(item.id, item);
+      return reply(item, old ? 200 : 201);
+    }
 
     const visible = plans.filter(p => teaching ? p.owner_id === actor.id : employees.some(e => e.id === p.owner_id));
     if (resource === 'plans') {

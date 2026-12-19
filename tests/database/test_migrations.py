@@ -127,6 +127,9 @@ class MigrationTest(unittest.TestCase):
             "DELETE FROM hub.planning_changes",
             "INSERT INTO hub.planning_changes (changed_at) VALUES (now())",
             "INSERT INTO hub.participation_marks (changed_at) VALUES (now())",
+            "UPDATE hub.manual_achievements SET role = role",
+            "DELETE FROM hub.manual_achievements",
+            "INSERT INTO hub.manual_achievements (origin) VALUES ('manual')",
             "UPDATE hub.catalog_favorites SET card_id = card_id",
             "UPDATE hub.catalog_cards SET id = id",
             "INSERT INTO hub.catalog_cards (id, title) VALUES (gen_random_uuid(), 'SYN')",
@@ -253,10 +256,31 @@ class MigrationTest(unittest.TestCase):
                                           {"id": manual.id}))
             conn.execute(text("UPDATE hub.plan_activities SET description = 'SYN-DESC' WHERE id = :id"),
                          {"id": manual.id})
+        # Roll back and restore all revisions without exposing the archive to the old app.
+        with app.begin() as conn:
+            conn.execute(text("""
+                INSERT INTO hub.manual_achievements
+                    (id, owner_id, request_id, version, title, kind, organization, role, track, starts_on)
+                SELECT :card, :owner, gen_random_uuid(), n, 'SYN', 'publication', 'SYN', 'Автор ' || n,
+                       'learning', current_date FROM generate_series(1, 2) AS n
+            """), params)
+            revisions = conn.execute(text("SELECT * FROM hub.manual_achievements ORDER BY version")).all()
+        alembic("downgrade", "0011_catalog_favorites")
+        with app.connect() as conn:
+            self.assertIsNone(conn.scalar(text("SELECT to_regclass('hub.manual_achievements')")))
+            self.assertFalse(conn.scalar(text("""
+                SELECT has_table_privilege('hub.achievements_saved_0012', 'SELECT')
+                    OR has_any_column_privilege('hub.achievements_saved_0012', 'INSERT')
+            """)))
+        alembic("upgrade", "head")
+        with migrator.begin() as conn:
+            self.assertEqual(conn.execute(text("SELECT * FROM hub.manual_achievements ORDER BY version")).all(),
+                             revisions)
+            conn.execute(text("DELETE FROM hub.manual_achievements WHERE owner_id = :owner"), params)
         # Rolling back a populated #45 installation must preserve every bookmark.
         with app.begin() as conn:
             conn.execute(text("INSERT INTO hub.catalog_favorites VALUES (:owner, :card)"), params)
-        failed = subprocess.run([sys.executable, "-m", "alembic", "downgrade", "-1"],
+        failed = subprocess.run([sys.executable, "-m", "alembic", "downgrade", "0010_participation_planning"],
                                 capture_output=True, text=True)
         self.assertNotEqual(failed.returncode, 0)
         self.assertIn("Downgrade would discard catalog favorites", failed.stderr)
