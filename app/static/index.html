@@ -4,73 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#163e68">
-  <title>Локальный кабинет · FTTC PROF DEV HUB</title>
+  <title>Проверка подключения · FTTC PROF DEV HUB</title>
   <link rel="stylesheet" href="/style.css">
   <script src="/health.js" defer></script>
-  <script src="/profile.js" defer></script>
-  <script src="/plans.js" defer></script>
 </head>
 <body>
   <header>FTTC <strong>PROF DEV HUB</strong></header>
   <main>
-    <h1>Локальный кабинет</h1>
-    <section aria-labelledby="profile-title" id="account">
-      <h2 id="profile-title">Мой профиль</h2>
-      <p id="profile-message" aria-live="polite">Загружаем профиль…</p>
-      <div id="profile" hidden>
-        <p id="profile-name"></p>
-        <p id="profile-roles"></p>
-        <p><a href="/catalogs">Открыть каталоги</a></p>
-        <p><a href="/projects">Доска проектов</a></p>
-        <p id="meeting-nav" hidden><a href="/meetings">Встречи 1-на-1</a></p>
-        <p id="participation-nav" hidden><a href="/participations">Моё участие</a> · <a href="/portfolio">Портфолио</a></p>
-        <button type="button" id="logout">Выйти</button>
-      </div>
-      <div id="local-login" hidden>
-        <button type="button" data-account="teacher-a">Войти как преподаватель</button>
-        <button type="button" data-account="teacher-b">Войти под профилем преподавателя Б</button>
-        <button type="button" data-account="editor">Войти как редактор</button>
-        <button type="button" data-account="supervisor-a">Войти как руководитель</button>
-        <button type="button" data-account="supervisor-b">Войти под профилем руководителя Б</button>
-      </div>
-      <button type="button" id="profile-retry" hidden>Обновить профиль</button>
-    </section>
-    <section id="plans" aria-labelledby="plans-title" hidden>
-      <h2 id="plans-title">Индивидуальный план развития</h2>
-      <form id="open-year" class="plan-row">
-        <label>Год начала <input name="year" type="number" min="1000" max="9998" required></label>
-        <button>Открыть учебный год</button>
-      </form>
-      <div id="plan-library"></div>
-      <p id="plan-message" aria-live="polite"></p>
-      <article id="plan-detail" hidden>
-        <h3 id="plan-heading"></h3>
-        <p id="plan-owner"></p>
-        <p id="plan-goal"></p>
-        <form id="track-form">
-          <fieldset><legend>Треки развития</legend><div id="track-options"></div></fieldset>
-          <p class="hint" id="track-hint">Выберите хотя бы один дополнительный трек.</p>
-          <button>Сохранить треки</button>
-        </form>
-        <form id="goal-form" class="plan-row">
-          <label>Цель плана <input name="goal" maxlength="2000" required></label>
-          <button>Сохранить цель</button>
-        </form>
-        <h4>План и факт</h4>
-        <div id="activity-list"></div>
-        <form id="activity-form" class="plan-grid">
-          <h4>Добавить активность</h4>
-          <div><label for="activity-track">Трек</label><select id="activity-track" name="track" required></select></div>
-          <div><label for="activity-kind">Вид активности</label><select id="activity-kind" name="kind">
-            <option value="training">Обучение</option><option value="event">Мероприятие</option>
-            <option value="project">Работа над проектом</option>
-          </select></div>
-          <label>Название <input name="title" required maxlength="300"></label>
-          <label>Срок <input type="date" name="due_date" required></label>
-          <button>Добавить в план</button>
-        </form>
-      </article>
-    </section>
+    <h1>Проверка подключения</h1>
+    <p id="profile-message">Вход в пилот пока не подключён.</p>
     <section aria-labelledby="connection">
       <h2 id="connection">Соединение с FastAPI</h2>
       <p class="endpoint"><code>GET /api/health</code></p>

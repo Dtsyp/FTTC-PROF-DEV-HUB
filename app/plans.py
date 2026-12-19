@@ -4,10 +4,10 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request, Response
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import Engine, text
 
-from .auth import require_local_action
+from .auth import EDIT_HEADER, require_local_action
 from .scope import SUPERVISED, SessionQuery, session_query
 
 OWN = "(item.owner_id = actor.id AND 'teacher' = ANY(actor.roles))"
@@ -50,11 +50,23 @@ class TrackSelection(Input):
 ActivityKind = Literal["training", "event", "project"]
 
 
+Description = Annotated[
+    str, StringConstraints(max_length=2000, pattern=r"^[^\x00]*$"),
+    AfterValidator(lambda value: value.strip() or None),
+]
+
+
+class DescriptionEdit(Input):
+    description: Description | None
+    expected_description: Description | None
+
+
 class PlanActivity(BaseModel):
     id: UUID
     track: str
     kind: ActivityKind
     title: str
+    description: str | None
     due_date: date
     source: Literal["manual", "catalog"]
     result: str | None
@@ -85,6 +97,7 @@ class AnnualPlan(BaseModel):
 
 
 class Activity(Input):
+    description: Description | None = None
     track: str
     kind: ActivityKind
     title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300,
@@ -194,8 +207,8 @@ def plan_router(engine: Engine | None) -> APIRouter:
             annual_only(locked_plan(query, plan_id))
             require_activity_track(query, plan_id, body.track)
             return query.connection.execute(text("""
-                INSERT INTO hub.plan_activities (plan_id, track, kind, title, due_date)
-                VALUES (:id, :track, :kind, :title, :due_date) RETURNING id
+                INSERT INTO hub.plan_activities (plan_id, track, kind, title, due_date, description)
+                VALUES (:id, :track, :kind, :title, :due_date, :description) RETURNING id
             """), {"id": plan_id, **body.model_dump()}).mappings().one()
 
     @router.get("/{plan_id}/activities/{activity_id}", response_model=ActivityDetail)
@@ -215,5 +228,26 @@ def plan_router(engine: Engine | None) -> APIRouter:
                 UPDATE hub.plan_activities SET result = :result
                 WHERE id = :activity AND plan_id = :plan RETURNING id
             """, activity=activity_id, plan=plan_id, result=body.result)
+
+    @router.put("/{plan_id}/activities/{activity_id}/description", status_code=204, openapi_extra=EDIT_HEADER,
+                responses={409: {"description": "Описание изменилось после открытия формы"}})
+    def edit_description(plan_id: UUID, activity_id: UUID, body: DescriptionEdit, request: Request):
+        require_local_action(request, "edit")
+        with session_query(engine, request) as query:
+            locked_plan(query, plan_id)
+            current = query.one("""
+                SELECT id, description FROM hub.plan_activities
+                WHERE id = :activity AND plan_id = :plan FOR UPDATE
+            """, activity=activity_id, plan=plan_id)
+            if current["description"] == body.description:
+                return
+            if current["description"] != body.expected_description:
+                raise HTTPException(409, "Описание уже изменено. Скопируйте черновик и откройте форму заново.")
+            query.one(f"""
+                UPDATE hub.plan_activities a SET description = :description
+                FROM hub.plans item CROSS JOIN actor
+                WHERE a.id = :activity AND a.plan_id = :plan AND item.id = a.plan_id AND {OWN}
+                RETURNING a.id
+            """, activity=activity_id, plan=plan_id, description=body.description)
 
     return router

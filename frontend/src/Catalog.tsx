@@ -1,3 +1,4 @@
+import { Link, useLocation } from 'react-router';
 import { useState } from 'react';
 import { Alert, Button, Input, Tag } from 'antd';
 import { type Card, useCatalogCard, useCatalogChange, useCatalogList } from './catalogApi';
@@ -7,16 +8,15 @@ import { CardForm } from './CardForm';
 import { catalogNames, kindText, periodNames, Period } from './labels';
 import { errorMessage } from './session';
 
-const params = new URLSearchParams(location.search);
-export const selectedCatalog = params.get('kind');
 function CatalogTag({ card }: { card: Card }) {
   return <Tag color={card.catalog_kind === 'external' ? 'volcano' : 'geekblue'}>{kindText(card)}</Tag>;
 }
 
 export function CatalogList({ create = false }: { create?: boolean }) {
+  const selectedCatalog = new URLSearchParams(useLocation().search).get('kind');
   const list = useCatalogList();
   const [search, setSearch] = useState('');
-  const [time, setTime] = useState('');
+  const [time, setTime] = useState(new URLSearchParams(useLocation().search).get('dates') === 'current' ? 'current' : '');
   if (list.isPending) return <p role="status">Загружаем каталог…</p>;
   const readError = list.isError && <ReadError error={list.error} retry={() => list.refetch()} />;
   if (list.isError && !list.data) return readError;
@@ -34,9 +34,12 @@ export function CatalogList({ create = false }: { create?: boolean }) {
       <h1>{title}</h1>
       <div className="actions">
         <Button onClick={() => list.refetch()} loading={list.isFetching}>Обновить</Button>
-        {list.data.can_edit && <Button type="primary" href="/catalogs/new">Создать карточку</Button>}
+        {list.data.can_edit && <Link className="primary-link" to="/catalogs/new">Создать карточку</Link>}
       </div>
     </div>
+    <nav className="subnav"><Link aria-current={!kind ? "page" : undefined} to="/catalogs">Все каталоги</Link>
+      {Object.entries(catalogNames).map(([id, name]) => <Link key={id} aria-current={kind === id ? "page" : undefined} to={"/catalogs?kind=" + id}>{name}</Link>)}
+    </nav>
     <section className="panel filter-panel" aria-label="Фильтры каталога">
       <label>Поиск по названию<Input placeholder="Название возможности или мероприятия" value={search} onChange={event => setSearch(event.target.value)} allowClear /></label>
       <label>Даты<select value={time} onChange={event => setTime(event.target.value)}>
@@ -50,7 +53,7 @@ export function CatalogList({ create = false }: { create?: boolean }) {
         <div className="tags"><CatalogTag card={card} />
           {card.can_edit && <Tag color={card.published ? 'green' : 'default'}>{card.published ? 'Опубликовано' : 'Черновик'}</Tag>}
         </div>
-        <h2><a href={'/catalogs/' + card.id}>{card.title}</a></h2>
+        <h2><Link to={'/catalogs/' + card.id}>{card.title}</Link></h2>
         {card.source_url && <div className="source-host">{new URL(card.source_url).hostname}</div>}
       </div>
       <div className="date-summary"><span className="meta-label">{periodNames[card.time_group]}</span><strong><Period card={card} /></strong></div>
@@ -68,12 +71,12 @@ export function CatalogDetail({ id, teacher }: { id: string; teacher: boolean })
   const readError = query.isError && <ReadError error={query.error} retry={() => query.refetch()} />;
   if (query.isError && !query.data) return readError;
   const card = query.data;
-  if (!card) return <div className="panel"><h1>Карточка недоступна</h1><a href="/catalogs">К каталогу</a></div>;
+  if (!card) return <div className="panel"><h1>Карточка недоступна</h1><Link to="/catalogs">К каталогу</Link></div>;
 
   const external = card.catalog_kind === 'external';
   return <>
     {readError}
-    <nav className="breadcrumb" aria-label="Расположение"><a href="/catalogs">К каталогу</a><span>/</span>{kindText(card)}</nav>
+    <nav className="breadcrumb" aria-label="Расположение"><Link to="/catalogs">К каталогу</Link><span>/</span>{kindText(card)}</nav>
     {editing && card.can_edit ? <CardForm key={formRevision} initialCard={card}
       onClose={() => setEditing(false)}
       onReload={async () => {
@@ -89,7 +92,8 @@ export function CatalogDetail({ id, teacher }: { id: string; teacher: boolean })
           <Button onClick={() => query.refetch()} loading={query.isFetching}>Обновить</Button>
           {card.can_edit && <>
             <Button onClick={() => setEditing(true)} disabled={publication.isPending}>Редактировать</Button>
-            <Button type={card.published ? 'default' : 'primary'} loading={publication.isPending}
+            <Button aria-label={card.published ? 'Снять с публикации' : 'Опубликовать'}
+              type={card.published ? 'default' : 'primary'} loading={publication.isPending}
               onClick={() => publication.mutate({ action: 'publish', id, publication: { published: !card.published } })}>
               {card.published ? 'Снять с публикации' : 'Опубликовать'}
             </Button>

@@ -211,6 +211,23 @@ export interface paths {
         patch: operations["record_result_api_plans__plan_id__activities__activity_id__patch"];
         trace?: never;
     };
+    "/api/plans/{plan_id}/activities/{activity_id}/description": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Edit Description */
+        put: operations["edit_description_api_plans__plan_id__activities__activity_id__description_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/employees/{employee_id}/annual-plans": {
         parameters: {
             query?: never;
@@ -478,6 +495,8 @@ export interface components {
     schemas: {
         /** Activity */
         Activity: {
+            /** Description */
+            description?: string | null;
             /** Track */
             track: string;
             /**
@@ -509,6 +528,8 @@ export interface components {
             kind: "training" | "event" | "project";
             /** Title */
             title: string;
+            /** Description */
+            description: string | null;
             /**
              * Due Date
              * Format: date
@@ -643,6 +664,13 @@ export interface components {
             items: components["schemas"]["CatalogCard"][];
             /** Can Edit */
             can_edit: boolean;
+        };
+        /** DescriptionEdit */
+        DescriptionEdit: {
+            /** Description */
+            description: string | null;
+            /** Expected Description */
+            expected_description: string | null;
         };
         /** Employee */
         Employee: {
@@ -849,6 +877,8 @@ export interface components {
             kind: "training" | "event" | "project";
             /** Title */
             title: string;
+            /** Description */
+            description: string | null;
             /**
              * Due Date
              * Format: date
@@ -1419,6 +1449,49 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_description_api_plans__plan_id__activities__activity_id__description_put: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-FTTC-Action": "edit";
+            };
+            path: {
+                plan_id: string;
+                activity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DescriptionEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Описание изменилось после открытия формы */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -244,6 +244,20 @@ class MigrationTest(unittest.TestCase):
                 FROM hub.meetings m JOIN hub.meeting_comment_readers r ON r.meeting_id = m.id
                 WHERE m.id = :meeting
             """), {"meeting": legacy}).one(), (profile, "SYN-UNDATED", True, None, None, None, None, None, profile))
+        with app.begin() as conn:
+            self.assertIsNone(conn.scalar(text("SELECT description FROM hub.annual_activities WHERE id = :id"),
+                                          {"id": manual.id}))
+            conn.execute(text("UPDATE hub.plan_activities SET description = 'SYN-DESC' WHERE id = :id"),
+                         {"id": manual.id})
+        failed = subprocess.run([sys.executable, "-m", "alembic", "downgrade", "0008_pilot_meetings"],
+                                capture_output=True, text=True)
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn("Downgrade would discard activity descriptions", failed.stderr)
+        alembic("current", "--check-heads")
+        with app.begin() as conn:
+            self.assertEqual(conn.scalar(text("SELECT description FROM hub.annual_activities WHERE id = :id"),
+                                         {"id": manual.id}), "SYN-DESC")
+            conn.execute(text("UPDATE hub.plan_activities SET description = NULL WHERE id = :id"), {"id": manual.id})
         with migrator.begin() as conn:
             author = conn.scalar(text("""
                 INSERT INTO hub.profiles (provider, subject, display_name, roles)

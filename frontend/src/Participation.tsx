@@ -1,3 +1,4 @@
+import { Link } from 'react-router';
 import { useState, type FormEvent } from 'react';
 import { Alert, Button, Input, Tag } from 'antd';
 import type { Card } from './catalogApi';
@@ -18,10 +19,12 @@ function Status({ marked }: { marked: boolean }) {
 
 function MarkAction({ item }: { item: Participation }) {
   const change = useParticipationChange();
+  const action = item.marked ? 'Снять отметку участия' : 'Отметить участие';
   return <>
-    <Button type={item.marked ? 'default' : 'primary'} loading={change.isPending}
+    <Button aria-label={action} aria-busy={change.isPending} disabled={change.isPending}
+      type={item.marked ? 'default' : 'primary'} loading={change.isPending}
       onClick={() => change.mutate({ action: 'mark', id: item.id, fields: { version: item.version, marked: !item.marked } })}>
-      {item.marked ? 'Снять отметку участия' : 'Отметить участие'}
+      {action}
     </Button>
     {change.isError && <Alert type="error" role="alert" title={errorMessage(change.error)} />}
   </>;
@@ -35,7 +38,7 @@ function PlanningForm({ card }: { card: Card }) {
   const selected = plans.data?.find(plan => plan.id === planId);
   if (plans.isPending) return <p role="status">Загружаем ваши ИПР…</p>;
   const readError = plans.isError && <ReadError error={plans.error} retry={() => plans.refetch()} />;
-  if (!plans.data?.length) return readError || <p>Для планирования <a href="/#plans">откройте годовой ИПР</a> и сохраните хотя бы один дополнительный трек.</p>;
+  if (!plans.data?.length) return readError || <p>Для планирования <Link to="/plans">откройте годовой ИПР</Link> и сохраните хотя бы один дополнительный трек.</p>;
 
   const stale = reviewedVersion !== card.version;
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -68,7 +71,7 @@ function PlanningForm({ card }: { card: Card }) {
       action={<Button onClick={() => { setReviewedVersion(card.version); change.reset(); }}>Использовать эту версию</Button>} />}
     {change.isError && !stale && <Alert type="error" role="alert" title={errorMessage(change.error)} />}
     <div className="actions"><Button type="primary" htmlType="submit" disabled={!selected || stale} loading={change.isPending}>Запланировать</Button>
-      <a href="/#plans">Открыть другой учебный год</a></div>
+      <Link to="/plans">Открыть другой учебный год</Link></div>
   </form>;
 }
 
@@ -80,9 +83,9 @@ export function CardParticipation({ card }: { card: Card }) {
     {existing.isError && <ReadError error={existing.error} retry={() => existing.refetch()} />}
     {existing.isPending ? <p role="status">Проверяем участие…</p>
       : existing.data && (item ? <>
-        <div className="tags"><Status marked={item.marked} /><a href={planUrl(item)}>ИПР {yearName(item.start_year)}</a></div>
+        <div className="tags"><Status marked={item.marked} /><Link to={planUrl(item)}>ИПР {yearName(item.start_year)}</Link></div>
         <p>{item.title} · {item.track_name} · срок {item.due_date}</p>
-        <div className="actions"><MarkAction item={item} /><a href={personalUrl(item)}>Открыть личную запись</a></div>
+        <div className="actions"><MarkAction item={item} /><Link to={personalUrl(item)}>Открыть личную запись</Link></div>
       </> : <PlanningForm card={card} />)}
   </section>;
 }
@@ -97,11 +100,11 @@ export function ParticipationList({ portfolio }: { portfolio: boolean }) {
     {list.data && (list.data.length ? <ul className="cards">{list.data.map(item =>
       <li key={item.id} className="panel list-card summary">
         <div><div className="tags"><Tag>{catalogNames[item.catalog_kind]}</Tag><Status marked={item.marked} /></div>
-          <h2><a href={personalUrl(item)}>{item.title}</a></h2>
+          <h2><Link to={personalUrl(item)}>{item.title}</Link></h2>
           <p>{portfolio ? 'Отмечено преподавателем' : kinds[item.kind]}</p></div>
-        <div className="date-summary"><a href={planUrl(item)}>ИПР {yearName(item.start_year)}</a>
+        <div className="date-summary"><Link to={planUrl(item)}>ИПР {yearName(item.start_year)}</Link>
           <span>{item.track_name}</span><span className="meta-label">Срок в ИПР · {item.due_date}</span></div>
-      </li>)}</ul> : <p className="panel empty">{portfolio ? 'Отмеченных участий пока нет.' : 'Запланированных активностей из каталога пока нет.'} <a href="/catalogs">В каталоги</a></p>)}
+      </li>)}</ul> : <p className="panel empty">{portfolio ? 'Отмеченных участий пока нет.' : 'Запланированных активностей из каталога пока нет.'} <Link to="/catalogs">В каталоги</Link></p>)}
   </>;
 }
 
@@ -110,13 +113,13 @@ export function ParticipationDetail({ id }: { id: string }) {
   if (query.isPending) return <p role="status">Загружаем личную запись…</p>;
   if (query.isError) return <ReadError error={query.error} retry={() => query.refetch()} />;
   const item = query.data;
-  if (!item) return <section className="panel"><h1>Личная запись недоступна</h1><p><a href="/participations">К моему участию</a></p></section>;
+  if (!item) return <section className="panel"><h1>Личная запись недоступна</h1><p><Link to="/participations">К моему участию</Link></p></section>;
   return <>
-    <nav className="breadcrumb"><a href="/participations">К моему участию</a></nav>
+    <nav className="breadcrumb"><Link to="/participations">К моему участию</Link></nav>
     <article className="panel detail-header">
       <div className="tags"><Tag>{catalogNames[item.catalog_kind]}</Tag><Status marked={item.marked} /></div>
       <h1>{item.title}</h1>
-      <div className="actions"><MarkAction item={item} /><a href={planUrl(item)}>Открыть ИПР {yearName(item.start_year)}</a></div>
+      <div className="actions"><MarkAction item={item} /><Link to={planUrl(item)}>Открыть ИПР {yearName(item.start_year)}</Link></div>
     </article>
     <div className="detail-grid">
       <section className="panel detail-section"><h2>Запись в ИПР</h2><dl>

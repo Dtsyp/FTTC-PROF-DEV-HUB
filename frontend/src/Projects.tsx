@@ -1,3 +1,4 @@
+import { Link, useNavigate } from 'react-router';
 import { useState, type FormEvent } from 'react';
 import axios from 'axios';
 import { Alert, Button, Input, Tag } from 'antd';
@@ -22,12 +23,13 @@ export function ProjectBoard({ mine }: { mine: boolean }) {
       <h1>{mine ? 'Мои проекты' : 'Доска проектов'}</h1>
       <div className="actions">
         <Button onClick={() => list.refetch()} loading={list.isFetching}>Обновить</Button>
-        <Button type="primary" href="/projects/new">Создать проект</Button>
+        <Link className="primary-link" to="/projects/new">Создать проект</Link>
       </div>
     </header>
+    <nav className="subnav"><Link to="/projects" aria-current={!mine ? "page" : undefined}>Все проекты</Link><Link to="/projects?mine=true" aria-current={mine ? "page" : undefined}>Мои проекты</Link></nav>
     {list.data.total ? <ul className="cards">{list.data.items.map(project => <li className="panel summary" key={project.id}>
       {mine && <Status published={project.published} />}
-      <h2><a href={cardUrl(project.id)}>{project.title}</a></h2>
+      <h2><Link to={cardUrl(project.id)}>{project.title}</Link></h2>
     </li>)}</ul> : <p className="panel empty">{mine ? 'У вас пока нет проектов.' : 'На доске пока нет опубликованных проектов.'}</p>}
   </>;
 }
@@ -35,6 +37,7 @@ export function ProjectBoard({ mine }: { mine: boolean }) {
 export function ProjectForm({ initial, close, reload }: {
   initial?: Project; close?: () => void; reload?: () => void;
 }) {
+  const navigate = useNavigate();
   // Freeze the fields and version together even while the detail query refetches.
   const [base] = useState(initial);
   const mutation = useProjectChange();
@@ -49,7 +52,7 @@ export function ProjectForm({ initial, close, reload }: {
       onSuccess: project => {
         assertCurrentSession();
         if (close) close();
-        else location.assign(cardUrl(project.id));
+        else navigate(cardUrl(project.id));
       },
     });
   }
@@ -65,12 +68,12 @@ export function ProjectForm({ initial, close, reload }: {
       <p className="hint">Для публикации заполните все три поля. Коллеги смогут открыть указанную HTTPS-ссылку.</p>
       {stale && base ? <Alert type="warning" role="alert" title="Проект изменился после открытия формы"
         description={<><p>Введённый текст сохранён в форме. Загрузка актуальной версии заменит его.</p>
-          <div className="actions"><a href={cardUrl(base.id)} target="_blank" rel="noopener noreferrer">Сравнить версии</a>
+          <div className="actions"><Link to={cardUrl(base.id)} target="_blank" rel="noopener noreferrer">Сравнить версии</Link>
             <Button onClick={reload}>Загрузить актуальную версию</Button></div></>} />
         : mutation.isError && <Alert type="error" role="alert" title={errorMessage(mutation.error)} />}
       <div className="actions">
         <Button type="primary" htmlType="submit" loading={mutation.isPending}>{base ? 'Сохранить изменения' : 'Сохранить черновик'}</Button>
-        {close ? <Button disabled={mutation.isPending} onClick={close}>Отмена</Button> : <a href="/projects?mine=true">К моим проектам</a>}
+        {close ? <Button disabled={mutation.isPending} onClick={close}>Отмена</Button> : <Link to="/projects?mine=true">К моим проектам</Link>}
       </div>
     </form>
   </section>;
@@ -85,14 +88,14 @@ export function ProjectDetail({ id }: { id: string }) {
   const readError = query.isError && <ReadError error={query.error} retry={() => query.refetch()} />;
   if (query.isError && !query.data) return readError;
   const project = query.data;
-  if (!project) return <section className="panel"><h1>Проект недоступен</h1><p><a href={board}>На доску проектов</a></p></section>;
+  if (!project) return <section className="panel"><h1>Проект недоступен</h1><p><Link to={board}>На доску проектов</Link></p></section>;
   async function reloadForm() {
     const latest = await query.refetch();
     if (latest.isSuccess && latest.data?.can_edit) setRevision(n => n + 1);
   }
   return <>
     {readError}
-    <nav className="breadcrumb"><a href={board}>На доску проектов</a></nav>
+    <nav className="breadcrumb"><Link to={board}>На доску проектов</Link><Link to="/projects?mine=true">Мои проекты</Link></nav>
     {editing && project.can_edit ? <ProjectForm key={revision} initial={project} close={() => setEditing(false)} reload={reloadForm} /> :
       <article className="panel detail-header project-detail">
         <Status published={project.published} />

@@ -1,0 +1,158 @@
+:root { --accent: #2854dc; --muted: #61718c; --line: #e4e8f1; }
+body { font-size: 15px; }
+button { font: inherit; cursor: pointer; }
+svg { flex-shrink: 0; }
+h1, h2, b { font-weight: 750; }
+h1 { line-height: 1.25; }
+a { text-decoration: none; }
+h2 { font-size: 18px; }
+.shell { display: grid; grid-template-columns: 246px minmax(0, 1fr); min-height: 100dvh; }
+.desktop { position: sticky; top: 0; height: 100dvh; overflow: auto; background: #fff; border-right: 1px solid var(--line); }
+.rail { display: flex; flex-direction: column; min-height: 100%; padding: 27px 16px 20px; }
+.brand, .person, .signout, .rail nav a, .topbar, .crumb, .preview, .chooser, .welcome span, .primary-link {
+  display: flex; align-items: center; gap: 12px;
+}
+.brand { font-weight: 800; font-size: 19px; letter-spacing: -.7px; color: #122449; padding: 0 10px; }
+.brand:hover, .rail a:hover, .subnav a:hover, .shortcuts a:hover, .activity-link:hover { text-decoration: none; }
+.brand span, .monogram, .shortcuts span, .activity-link > span { display: grid; place-items: center; flex-shrink: 0; }
+.brand span { background: var(--accent); width: 41px; height: 41px; border-radius: 13px; color: white; }
+.brand small, .person small, .activity-link small, .staff-row small { display: block; font-size: 12px; color: var(--muted); font-weight: 500; letter-spacing: 0; }
+.rail nav { margin: 38px 0; }
+.rail nav small { font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; color: #718099; font-weight: 750; display: block; margin: 30px 15px 12px; }
+.rail nav a { border-radius: 10px; padding: 13px 15px; margin-bottom: 4px; font-weight: 600; font-size: 14px; color: #465675; }
+.rail nav svg { stroke-width: 1.8; }
+.rail nav a:hover, .person:hover, .signout:hover, .chooser { background: #f3f6fc; }
+.rail nav a[aria-current], .subnav a[aria-current] { background: #eaf0ff; color: #214dce; font-weight: 750; }
+.account { margin-top: auto; border-top: 1px solid var(--line); padding-top: 16px; }
+.person, .signout, .hamburger, .chooser button { background: none; color: inherit; border: 0; border-radius: 9px; }
+.person, .signout { width: 100%; text-align: left; padding: 9px 7px; font-size: 13px; overflow-wrap: anywhere; }
+.person svg, .shortcuts a > svg, .activity-link > svg { color: #7c8ba6; margin-left: auto; }
+.monogram { border-radius: 50%; background: #e5edff; color: #284acb; width: 38px; height: 38px; font-size: 13px; font-weight: 750; }
+.signout { padding-left: 17px; color: var(--muted); }
+.topbar { background: white; min-height: 72px; padding: 0 clamp(24px, 3.2vw, 54px); border-bottom: 1px solid var(--line); }
+.preview, .welcome span { color: var(--muted); font-size: 13px; font-weight: 550; gap: 9px; }
+.crumb { color: #283858; font-size: 15px; font-weight: 650; }
+.preview { margin-left: auto; gap: 14px; }
+.preview small { font-size: 12px; }
+.chooser { gap: 2px; border-radius: 11px; padding: 4px; }
+.chooser button { font-size: 13px; font-weight: 650; padding: 7px 14px; }
+.chooser button[aria-pressed=true] { background: white; box-shadow: 0 1px 5px #2037611e; color: var(--accent); }
+.hamburger { display: none; padding: 5px; }
+main { max-width: 1370px; margin: auto; padding: clamp(26px, 2.7vw, 44px) clamp(24px, 3.2vw, 54px); }
+.panel { min-width: 0; box-shadow: 0 2px 4px #17284b03; }
+.login { max-width: 495px; padding-top: 9vh; }
+.login .panel { display: grid; gap: 15px; padding: 32px; }
+.login .brand { padding: 0; margin-bottom: 12px; }
+.login button { white-space: normal; height: auto; min-height: 42px; }
+#profile-message { background: #ffe8e8; padding: 12px; margin-bottom: 18px; }
+.primary-link { background: var(--accent); color: white; padding: 10px 16px; border-radius: 9px; font-size: 14px; font-weight: 600; }
+.primary-link:hover { background: #1c43bf; text-decoration: none; }
+.subnav { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 18px; }
+.subnav a { padding: 9px 14px; font-size: 14px; color: #425472; font-weight: 600; border-radius: 9px; }
+.welcome { margin-bottom: 26px; }
+.overview { display: grid; gap: 22px; grid-template-columns: minmax(0,1.46fr) minmax(340px,1fr); }
+.hero { position: relative; isolation: isolate; display: flex; align-items: center; gap: 20px;
+  justify-content: space-between; background: linear-gradient(112deg,#1743c7 0%,#315ee8 55%,#547cfa);
+  color: white; padding: clamp(22px,2.2vw,36px); border-radius: 18px; overflow: hidden; }
+.contours { width: 100%; height: 100%; position: absolute; inset: 0; fill: none; stroke: #ffffff24; stroke-width: 1; z-index: -1; }
+.goal { min-width: 0; }
+.eyebrow, .goal a, .shortcuts a, .activity-link, .more, .panel-title, .staff-row > div, .staff-row a { display: flex; align-items: center; gap: 10px; }
+.eyebrow { font-size: 14px; font-weight: 600; color: #eff4ff; }
+.goal h2 { font-size: clamp(20px,1.75vw,28px); line-height: 1.32; margin: 17px 0 25px; letter-spacing: -.55px; font-weight: 700; overflow-wrap: anywhere;
+ display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.goal a { background: #fff; width: fit-content; color: #1c46c3; font-size: 14px; font-weight: 750; padding: 11px 17px; gap: 14px; border-radius: 10px; }
+.goal a:hover { text-decoration: none; background: #ebf1ff; }
+.progress { position: relative; width: clamp(122px,11vw,160px); aspect-ratio: 1; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; margin-bottom: 26px; }
+.progress svg { position: absolute; inset: 0; transform: rotate(-90deg); fill: none; stroke: #ffffff40; stroke-width: 8px; }
+.progress circle + circle { stroke: white; stroke-linecap: round; }
+.progress strong { font-size: clamp(27px,2.4vw,36px); letter-spacing: -1px; }
+.progress span, .progress small { font-size: 12px; font-weight: 550; }
+.progress small { position: absolute; bottom: -24px; white-space: nowrap; }
+.shortcuts, .activity-panel { padding: 23px 26px; }
+.shortcuts { display: flex; flex-direction: column; }
+.shortcuts h2 { margin-bottom: 11px; }
+.shortcuts a, .activity-link { color: #213150; gap: 14px; font-weight: 650; font-size: 14px; flex: 1; }
+.shortcuts a { min-height: 57px; }
+.shortcuts a + a, .activity-link + .activity-link, .staff-row { border-top: 1px solid #edf0f6; }
+.shortcuts a:hover, .activity-link:hover { color: var(--accent); }
+.shortcuts svg { width: 19px; height: 19px; }
+.shortcuts span, .result-icon { width: 37px; height: 37px; border-radius: 11px; background: #eaf0ff; color: #2c5ade; }
+.shortcuts a:nth-of-type(2) span { background: #f1edff; color: #7956d3; }
+.shortcuts a:nth-of-type(3) span, .result-icon { background: #e4f8f2; color: #118166; }
+.panel-title { margin-bottom: 7px; }
+.panel-title span { font-size: 12px; font-weight: 700; padding: 3px 8px; background: #eff3fa; border-radius: 8px; color: #546783; }
+.activity-panel { display: flex; flex-direction: column; }
+.activity-link { padding: 14px 0; min-height: 80px; flex: none; }
+.activity-link small { margin-top: 4px; overflow-wrap: anywhere; }
+.activity-link b, .activity-link div small { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; -webkit-line-clamp: 2; }
+.activity-link b { font-weight: 700; }
+.activity-link time { display: grid; flex-shrink: 0; width: 48px; height: 50px; place-content: center; text-align: center; line-height: 1.15; color: var(--accent); background: #eef3ff; font-size: 18px; font-weight: 800; border-radius: 11px; }
+.activity-link time small { color: inherit; font-size: 11px; margin: 2px 0 0; font-weight: 650; }
+.activity-link time.overdue { background: #fff1e9; color: #a74916; }
+.result-icon { border-radius: 50%; width: 32px; height: 32px; }
+.activity-panel .empty { margin: 25px 0; font-size: 14px; }
+.more { color: #2450d0; font-weight: 700; font-size: 13px; margin-top: auto; padding-top: 17px; border-top: 1px solid var(--line); }
+.team-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-bottom: 24px; }
+.team-stats > * { background: white; border: 1px solid var(--line); border-radius: 16px; padding: 23px; display: flex; align-items: center; gap: 12px; color: #4d607d; font-size: 14px; font-weight: 650; }
+.team-stats a { color: white; background: linear-gradient(110deg,#1743c7,#547cfa); }
+.team-stats b { font-size: 30px; margin-left: auto; }
+.staff-row { display: grid; align-items: center; grid-template-columns: 1fr 1.35fr 1.1fr; gap: 24px; padding: 21px 0; font-size: 14px; overflow-wrap: anywhere; }
+.staff-row:last-child { padding-bottom: 4px; }
+.staff-row p { color: #475976; line-height: 1.6; }
+.staff-row a { font-size: 13px; gap: 6px; margin-top: 3px; font-weight: 600; }
+.staff-row > div:last-child { flex-wrap: wrap; gap: 9px 20px; justify-content: flex-end; }
+.staff-row:nth-child(3n) .monogram { background: #eeeaff; color: #6b4bc8; }
+.staff-row:nth-child(3n+1) .monogram { background: #e4f8f2; color: #118166; }
+@media (max-width: 1140px) {
+  .shell { grid-template-columns: 216px minmax(0,1fr); }
+  .overview { grid-template-columns: minmax(0,1.35fr) minmax(300px,1fr); gap: 14px; }
+  .hero { padding: 21px; gap: 12px; }
+  .team-stats > * { padding: 15px; }
+  .progress { width: 114px; }
+  .rail { padding-inline: 10px; }
+  .shortcuts, .activity-panel { padding: 20px; }
+}
+@media (max-width: 1000px) {
+  .shell { display: block; }
+  .desktop { display: none; }
+  .hamburger { display: grid; }
+  .topbar { min-height: 62px; }
+  .preview small { display: none; }
+  .staff-row { grid-template-columns: 1fr 1fr; gap: 15px; }
+  .staff-row > div:last-child { grid-column: 1/-1; justify-content: start; }
+}
+@media (max-width: 740px) {
+  .overview, .staff-row { grid-template-columns: minmax(0,1fr); }
+  main { padding: 22px 15px; }
+  .topbar { padding: 0 12px; }
+  .topbar:has(.preview) .crumb { display: none; }
+  .chooser button { font-size: 12px; padding: 7px 9px; }
+  .welcome { gap: 5px; margin-bottom: 18px; }
+  .welcome span { font-size: 12px; }
+  .hero { padding: 20px; min-height: 206px; }
+  .goal h2 { font-size: 18px; margin: 12px 0 18px; }
+  .goal a { font-size: 12px; padding: 10px 12px; gap: 6px; }
+  .eyebrow { font-size: 12px; }
+  .eyebrow svg { display: none; }
+  .progress { width: 94px; }
+  .progress strong { font-size: 22px; }
+  .progress small, .progress span { font-size: 10px; }
+  .team-stats { gap: 7px; margin-bottom: 14px; }
+  .team-stats > * { flex-direction: column; align-items: start; font-size: 12px; padding: 12px 10px; gap: 6px; }
+  .team-stats b { margin-left: 0; font-size: 24px; }
+  .meeting-workspace { grid-template-columns: minmax(0,1fr); }
+  .meeting-toolbar .meeting-filter { min-width: 0; }
+  .login .panel { padding: 20px; }
+}
+.plan-count, .past-due { font-size: 13px; font-weight: 650; margin: 8px 0 12px; color: #2154c1; }
+.past-due { color: #a74916; }
+@media (max-width: 740px) {
+  .meeting-table { min-width: 0; }
+  .meeting-table thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .meeting-table, .meeting-table tbody, .meeting-table td, .meeting-table th { display: block; padding: 0; }
+  .meeting-table tr { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; padding-block: 14px; }
+  .meeting-table th, .meeting-table td:last-child { grid-column: 1 / -1; }
+  .meeting-table td { font-size: 13px; color: var(--muted); }
+  .meeting-table td:last-child { background: #f5f7fb; padding: 10px; border-radius: 8px; color: #263b58; }
+  .meeting-table td:last-child::before { content: 'Факт · '; font-weight: 700; }
+}

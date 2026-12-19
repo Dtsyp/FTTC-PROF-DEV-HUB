@@ -1,3 +1,4 @@
+import { Link, useNavigate } from 'react-router';
 import axios from 'axios';
 import { useState, type FormEvent } from 'react';
 import { Alert, Button, Input } from 'antd';
@@ -9,6 +10,7 @@ import { catalogNames } from './labels';
 export function CardForm({ initialCard, onClose, onReload }: {
   initialCard?: Card; onClose?: () => void; onReload?: () => void;
 }) {
+  const navigate = useNavigate();
   // The editable values and their precondition belong to the same read.
   const [card] = useState(initialCard);
   const mutation = useCatalogChange();
@@ -34,7 +36,7 @@ export function CardForm({ initialCard, onClose, onReload }: {
       onSuccess: result => {
         assertCurrentSession();
         if (onClose) onClose();
-        else location.assign(result ? '/catalogs/' + result.id : '/catalogs');
+        else navigate(result ? '/catalogs/' + result.id : '/catalogs');
       },
     });
   }
@@ -60,7 +62,7 @@ export function CardForm({ initialCard, onClose, onReload }: {
         description={<>
           <p>Ваши изменения остались в форме. Загрузка актуальной версии заменит поля сохранёнными значениями.</p>
           <div className="actions">
-            <a href={'/catalogs/' + card.id} target="_blank" rel="noopener noreferrer">Сравнить с сохранённой карточкой</a>
+            <Link to={'/catalogs/' + card.id} target="_blank" rel="noopener noreferrer">Сравнить с сохранённой карточкой</Link>
             <Button onClick={onReload}>Загрузить актуальную версию</Button>
           </div>
         </>} />
@@ -69,7 +71,7 @@ export function CardForm({ initialCard, onClose, onReload }: {
         <Button htmlType="submit" type="primary" loading={mutation.isPending}>
           {card ? 'Сохранить изменения' : 'Сохранить черновик'}
         </Button>
-        {onClose ? <Button onClick={onClose} disabled={mutation.isPending}>Отмена</Button> : <a href="/catalogs">К каталогу</a>}
+        {onClose ? <Button onClick={onClose} disabled={mutation.isPending}>Отмена</Button> : <Link to="/catalogs">К каталогу</Link>}
       </div>
     </form>
   </section>;

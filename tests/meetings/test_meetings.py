@@ -271,6 +271,7 @@ class MeetingTest(unittest.TestCase):
                                      data={"extra_tracks": ["extra_1"]}).status, 204)
         path = f"/api/plans/{plan}/activities"
         manual = teacher.post(path, headers=EDIT, data={"title": MANUAL, "track": "learning",
+                                                       "description": "SYN · Первая\nВторая\nТретья",
                               "due_date": "2027-05-10", "kind": "training"}).json()["id"]
         self.assertEqual(teacher.patch(f"{path}/{manual}", headers=EDIT, data={"result": RESULT}).status, 204)
         editor = self.context("editor").request
@@ -390,6 +391,10 @@ class MeetingTest(unittest.TestCase):
         manual_row = page.get_by_role("row").filter(has_text=MANUAL)
         event_row = page.get_by_role("row").filter(has_text=EVENT)
         expect(manual_row).to_contain_text(RESULT)
+        expect(manual_row).to_contain_text("SYN · Первая")
+        manual_row.get_by_role("button", name="Показать полностью").click()
+        expect(manual_row.get_by_role("button", name="Свернуть")).to_be_visible()
+        expect(manual_row.get_by_role("button", name="Изменить описание")).to_have_count(0)
         expect(event_row).to_have_count(1)
         comparison = self.base + "/annual-plans/" + plan
 
@@ -463,12 +468,20 @@ class MeetingTest(unittest.TestCase):
         cabinet.goto("/")
         cabinet.get_by_role("button", name="Выйти", exact=True).click()
         expect(page.get_by_text(PRIVATE, exact=True)).to_have_count(0)
+        # Session changes reload other tabs. Wait for each real view before navigating again.
+        expect(page.get_by_role("heading", name="Требуется вход")).to_be_visible()
         cabinet.get_by_role("button", name="Войти как преподаватель", exact=True).click()
+        denied = page.get_by_role("heading", name="Раздел недоступен")
+        expect(denied).to_be_visible()
+        expect(page.get_by_text(PRIVATE, exact=True)).to_have_count(0)
         page.reload()
+        expect(denied).to_be_visible()
         expect(page.get_by_text(AGREED, exact=True)).to_have_count(0)
         self.closed(a.request.get("/api/meetings/" + meeting))
         cabinet.get_by_role("button", name="Выйти", exact=True).click()
+        expect(page.get_by_role("heading", name="Требуется вход")).to_be_visible()
         cabinet.get_by_role("button", name="Войти как руководитель", exact=True).click()
+        expect(page.get_by_text(PRIVATE, exact=True)).to_be_visible()
         page.goto("/meetings/" + meeting)
         expect(page.get_by_text(PRIVATE, exact=True)).to_be_visible()
         fixture("transfer")
