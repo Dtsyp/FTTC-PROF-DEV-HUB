@@ -93,9 +93,12 @@ function Workspace({ profile, preview }: { profile: Profile } & Preview) {
   useEffect(() => {
     document.title = label + ' · Prof Dev Hub';
     setOpen(false);
-    window.scrollTo(0, 0);
     if (!supervisor || section !== 'meetings') clearMeetingAttempt();
   }, [label, location.key, supervisor, section]);
+  // Keep scroll and focus on filter changes. Activity links scroll to their own row.
+  useEffect(() => {
+    if (!location.hash.startsWith('#activity-')) window.scrollTo(0, 0);
+  }, [location.pathname, location.hash]);
   const menu = (mobile: boolean) => <div className="rail">
     <Brand />
     <nav aria-label="Навигация">{groups.map(([title, items]) => <div key={title}>
@@ -127,7 +130,7 @@ function Workspace({ profile, preview }: { profile: Profile } & Preview) {
       </div>
       <main>
         {logout.isError && <p id="profile-message" role="alert">Сервер не подтвердил выход. Повторите попытку.</p>}
-        <Routes key={location.pathname + location.search}>
+        <Routes key={location.pathname}>
           <Route path="/" element={<Content section={section} profile={profile} />} />
           <Route path="/:area/:id?" element={<Content section={section} profile={profile} />} />
         </Routes>

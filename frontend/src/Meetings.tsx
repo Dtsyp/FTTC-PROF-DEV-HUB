@@ -2,6 +2,7 @@ import { Link, useNavigate, useLocation } from 'react-router';
 import { type FormEvent } from 'react';
 import { Alert, Button, Input } from 'antd';
 import { ActivityDescription } from './ActivityDescription';
+import { RefreshButton } from './RefreshButton';
 import { ReadError } from './ReadError';
 import { errorMessage } from './session';
 import {
@@ -72,7 +73,7 @@ function PlanComparison({ profile, employee, plan }: { profile: string; employee
   return <>
     <section className="panel" aria-labelledby="comparison">
       <header className="section-heading"><h2 id="comparison">План и факт</h2>
-        <Button onClick={() => query.refetch()} loading={query.isFetching}>Обновить сравнение</Button></header>
+        <RefreshButton refresh={query.refetch} label="Обновить сравнение" /></header>
       {activities.length ? <div className="meeting-table-scroll"><table className="meeting-table">
         <thead><tr><th scope="col">Плановая активность</th><th scope="col">Источник</th><th scope="col">Срок в ИПР</th><th scope="col">Фактический результат</th></tr></thead>
         <tbody>{activities.map(item => <tr key={item.id}>
@@ -118,7 +119,7 @@ function History({ profile, employee }: { profile: string; employee: string }) {
     (b.meeting_date ?? '').localeCompare(a.meeting_date ?? '') || a.id.localeCompare(b.id));
   return <section className="panel" aria-labelledby="history">
     <header className="section-heading"><h2 id="history">История встреч</h2>
-      <Button onClick={() => query.refetch()} loading={query.isFetching}>Обновить историю</Button></header>
+      <RefreshButton refresh={query.refetch} label="Обновить историю" /></header>
     {meetings.length ? <ol className="meeting-history">{meetings.map(item => <li key={item.id}>
       <h3><Link to={'/meetings/' + item.id}><MeetingDate value={item.meeting_date} /></Link></h3>
       <MeetingFields item={item} />
@@ -146,7 +147,7 @@ export function MeetingDetail({ profile, id }: { profile: string; id: string }) 
   return <>
     <nav className="breadcrumb"><Link to={meetingsUrl(item.employee_id, item.plan_id ?? '', true)}>К истории встреч</Link></nav>
     <header className="section-heading"><h1>Встреча 1-на-1</h1>
-      <Button onClick={() => query.refetch()} loading={query.isFetching}>Обновить запись</Button></header>
+      <RefreshButton refresh={query.refetch} label="Обновить запись" /></header>
     <article className="panel"><h2><MeetingDate value={item.meeting_date} /></h2><MeetingFields item={item} /></article>
   </>;
 }

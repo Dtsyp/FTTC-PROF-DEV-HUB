@@ -4,6 +4,7 @@ import { Alert, Button, Input, Tag } from 'antd';
 import type { Card } from './catalogApi';
 import { catalogNames, Period } from './labels';
 import { type Participation, useParticipation, useParticipationChange, useParticipationPlans, useParticipations } from './participationApi';
+import { RefreshButton } from './RefreshButton';
 import { ReadError } from './ReadError';
 import { errorMessage } from './session';
 
@@ -94,7 +95,7 @@ export function ParticipationList({ portfolio }: { portfolio: boolean }) {
   const list = useParticipations(undefined, portfolio);
   const title = portfolio ? 'Портфолио' : 'Моё участие';
   return <>
-    <header className="section-heading"><h1>{title}</h1><Button onClick={() => list.refetch()} loading={list.isFetching}>Обновить</Button></header>
+    <header className="section-heading"><h1>{title}</h1><RefreshButton refresh={list.refetch} /></header>
     {list.isPending && <p role="status">Загружаем записи…</p>}
     {list.isError && <ReadError error={list.error} retry={() => list.refetch()} />}
     {list.data && (list.data.length ? <ul className="cards">{list.data.map(item =>

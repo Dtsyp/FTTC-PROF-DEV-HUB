@@ -1,7 +1,8 @@
-import { Link, useLocation } from 'react-router';
+import { Link, useNavigate, useLocation } from 'react-router';
 import { useState } from 'react';
 import { Alert, Button, Input, Tag } from 'antd';
 import { type Card, useCatalogCard, useCatalogChange, useCatalogList } from './catalogApi';
+import { RefreshButton } from './RefreshButton';
 import { ReadError } from './ReadError';
 import { CardParticipation } from './Participation';
 import { CardForm } from './CardForm';
@@ -13,10 +14,13 @@ function CatalogTag({ card }: { card: Card }) {
 }
 
 export function CatalogList({ create = false }: { create?: boolean }) {
-  const selectedCatalog = new URLSearchParams(useLocation().search).get('kind');
+  const params = new URLSearchParams(useLocation().search);
+  const selectedCatalog = params.get('kind');
   const list = useCatalogList();
   const [search, setSearch] = useState('');
-  const [time, setTime] = useState(new URLSearchParams(useLocation().search).get('dates') === 'current' ? 'current' : '');
+  const navigate = useNavigate();
+  const dates = params.get('dates') ?? '';
+  const time = Object.hasOwn(periodNames, dates) ? dates : '';
   if (list.isPending) return <p role="status">Загружаем каталог…</p>;
   const readError = list.isError && <ReadError error={list.error} retry={() => list.refetch()} />;
   if (list.isError && !list.data) return readError;
@@ -24,25 +28,32 @@ export function CatalogList({ create = false }: { create?: boolean }) {
   if (create) return <>{readError}<CardForm /></>;
 
   const kind = selectedCatalog === 'internal' || selectedCatalog === 'external' ? selectedCatalog : null;
+  function catalogUrl(category: string | null, period = time) {
+    const query = new URLSearchParams();
+    if (category) query.set('kind', category);
+    if (period) query.set('dates', period);
+    return '/catalogs' + (query.size ? '?' + query : '');
+  }
   const title = kind ? catalogNames[kind] : 'Каталоги возможностей';
+  const needle = search.toLocaleLowerCase('ru').trim();
   const items = list.data.items.filter(card => (!kind || card.catalog_kind === kind)
-    && (!time || card.time_group === time) && card.title.toLocaleLowerCase('ru').includes(search.toLocaleLowerCase('ru').trim()));
+    && (!time || card.time_group === time) && card.title.toLocaleLowerCase('ru').includes(needle));
 
   return <>
     {readError}
     <div className="section-heading">
       <h1>{title}</h1>
       <div className="actions">
-        <Button onClick={() => list.refetch()} loading={list.isFetching}>Обновить</Button>
+        <RefreshButton refresh={list.refetch} />
         {list.data.can_edit && <Link className="primary-link" to="/catalogs/new">Создать карточку</Link>}
       </div>
     </div>
-    <nav className="subnav"><Link aria-current={!kind ? "page" : undefined} to="/catalogs">Все каталоги</Link>
-      {Object.entries(catalogNames).map(([id, name]) => <Link key={id} aria-current={kind === id ? "page" : undefined} to={"/catalogs?kind=" + id}>{name}</Link>)}
+    <nav className="subnav"><Link aria-current={!kind ? "page" : undefined} to={catalogUrl(null)}>Все каталоги</Link>
+      {Object.entries(catalogNames).map(([id, name]) => <Link key={id} aria-current={kind === id ? "page" : undefined} to={catalogUrl(id)}>{name}</Link>)}
     </nav>
     <section className="panel filter-panel" aria-label="Фильтры каталога">
       <label>Поиск по названию<Input placeholder="Название возможности или мероприятия" value={search} onChange={event => setSearch(event.target.value)} allowClear /></label>
-      <label>Даты<select value={time} onChange={event => setTime(event.target.value)}>
+      <label>Даты<select value={time} onChange={event => navigate(catalogUrl(kind, event.target.value), { replace: true })}>
         <option value="">Все даты</option>
         {Object.entries(periodNames).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select></label>
@@ -89,7 +100,7 @@ export function CatalogDetail({ id, teacher }: { id: string; teacher: boolean })
         </div>
         <h1>{card.title}</h1>
         <div className="actions">
-          <Button onClick={() => query.refetch()} loading={query.isFetching}>Обновить</Button>
+          <RefreshButton refresh={query.refetch} />
           {card.can_edit && <>
             <Button onClick={() => setEditing(true)} disabled={publication.isPending}>Редактировать</Button>
             <Button aria-label={card.published ? 'Снять с публикации' : 'Опубликовать'}

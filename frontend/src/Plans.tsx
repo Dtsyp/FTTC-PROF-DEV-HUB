@@ -207,41 +207,49 @@ export function Plans({ profile }: { profile: Profile }) {
   if (!list.data) return <Alert type="warning" title="ИПР недоступен" />;
   return <>
     {list.isError && <ReadError error={list.error} retry={() => list.refetch()} />}
-    <PlanView key={search} plans={list.data.items} profile={profile} params={new URLSearchParams(search)} />
+    <PlanView plans={list.data.items} profile={profile} search={search} />
   </>;
 }
 
-function PlanView({ plans, profile, params }: { plans: PlanSummary[]; profile: Profile; params: URLSearchParams }) {
+function PlanView({ plans, profile, search }: { plans: PlanSummary[]; profile: Profile; search: string }) {
+  const params = new URLSearchParams(search);
   const navigate = useNavigate();
   const requested = params.get('plan');
   const owner = plans.find(item => item.id === requested)?.owner_id ?? profile.id;
   const years = plans.filter(item => item.owner_id === owner).sort((a, b) => (b.start_year ?? 0) - (a.start_year ?? 0));
-  // Pin this view to its plan even if another tab creates a newer year while a form is open.
-  const [id] = useState(() => requested || (years[0]?.start_year ? years[0].id : ''));
+  const mine = owner === profile.id && profile.roles.includes('teacher');
+  const shortcut = params.get('create') === '1' || params.get('add') === '1';
+
+  // Keep an open editor pinned across refetches. Reset it before rendering another URL,
+  // including Back/Forward, without unmounting the year selector.
+  function initialView(): { search: string; id: string; editor: Editor | null } {
+    const id = requested || (years[0]?.start_year ? years[0].id : '');
+    const editor: Editor | null = mine && shortcut
+      ? { action: !id || params.get('create') === '1' ? 'create' : 'add' } : null;
+    return { search, id, editor };
+  }
+  const [view, setView] = useState(initialView);
+  const current = view.search === search ? view : initialView();
+  if (current !== view) setView(current);
+  const { id, editor } = current;
+  const setEditor = (next: Editor | null) => setView({ ...current, editor: next });
   const detail = usePlan(id);
   const plan = detail.data ?? undefined;
-  const mine = owner === profile.id && profile.roles.includes('teacher');
-
-  const shortcut = params.get('create') === '1' || params.get('add') === '1';
-  const [editor, setEditor] = useState<Editor | null>(() => {
-    if (!mine || !shortcut) return null;
-    return { action: !id || params.get('create') === '1' ? 'create' : 'add' };
-  });
   const action: Editor | null = editor?.action === 'add' && !extras(plan).length ? { action: 'tracks' } : editor;
   function openPlan(next: string) {
-    setEditor(null);
+    if (editor && !shortcut && id === next) setEditor(null);
     void navigate(planUrl(next), { replace: shortcut });
   }
   if (id && (!years.some(p => p.id === id) || detail.data === null)) {
     return <Alert type="warning" title="ИПР недоступен" />;
   }
   function close() {
-    setEditor(null);
     if (shortcut) void navigate(id ? planUrl(id) : '/plans', { replace: true });
+    else setEditor(null);
   }
   return <section id="plans">
     <header className="section-heading">
-      <h1>{mine ? 'Мой ИПР' : plan?.owner_name || 'ИПР сотрудника'}</h1>
+      <h1>{mine ? 'Мой ИПР' : years[0]?.owner_name || 'ИПР сотрудника'}</h1>
       <div id="plan-library" className="actions">
         {!!years.length && <label className="year-picker">
           <CalendarDays size={17} aria-hidden="true" />
@@ -263,7 +271,7 @@ function PlanView({ plans, profile, params }: { plans: PlanSummary[]; profile: P
     </> : <Link to="/team">Перейти к сотрудникам</Link>}</div>}
     {plan && <PlanDetail plan={plan} edit={setEditor} />}
     {mine && action && (action.action === 'create' || plan?.editable) &&
-      <PlanEditor key={action.action}
+      <PlanEditor key={id + action.action}
         editor={action} plan={plan} years={years} close={close} opened={openPlan} />}
   </section>;
 }

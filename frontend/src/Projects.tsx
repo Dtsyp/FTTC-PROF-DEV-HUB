@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import axios from 'axios';
 import { Alert, Button, Input, Tag } from 'antd';
 import { useProject, useProjectChange, useProjects, type Project } from './projectApi';
+import { RefreshButton } from './RefreshButton';
 import { ReadError } from './ReadError';
 import { assertCurrentSession, errorMessage } from './session';
 
@@ -15,19 +16,19 @@ function Status({ published }: { published: boolean }) {
 
 export function ProjectBoard({ mine }: { mine: boolean }) {
   const list = useProjects(mine);
-  if (list.isPending) return <p role="status">Загружаем проекты…</p>;
-  if (list.isError) return <ReadError error={list.error} retry={() => list.refetch()} />;
-  if (!list.data) return <Alert type="warning" title="Доска недоступна" />;
   return <>
     <header className="section-heading">
       <h1>{mine ? 'Мои проекты' : 'Доска проектов'}</h1>
       <div className="actions">
-        <Button onClick={() => list.refetch()} loading={list.isFetching}>Обновить</Button>
+        <RefreshButton key={String(mine)} refresh={list.refetch} pending={list.isPending} />
         <Link className="primary-link" to="/projects/new">Создать проект</Link>
       </div>
     </header>
     <nav className="subnav"><Link to="/projects" aria-current={!mine ? "page" : undefined}>Все проекты</Link><Link to="/projects?mine=true" aria-current={mine ? "page" : undefined}>Мои проекты</Link></nav>
-    {list.data.total ? <ul className="cards">{list.data.items.map(project => <li className="panel summary" key={project.id}>
+    {list.isPending ? <p role="status">Загружаем проекты…</p>
+      : list.isError ? <ReadError error={list.error} retry={() => list.refetch()} />
+      : !list.data ? <Alert type="warning" title="Доска недоступна" />
+      : list.data.total ? <ul className="cards">{list.data.items.map(project => <li className="panel summary" key={project.id}>
       {mine && <Status published={project.published} />}
       <h2><Link to={cardUrl(project.id)}>{project.title}</Link></h2>
     </li>)}</ul> : <p className="panel empty">{mine ? 'У вас пока нет проектов.' : 'На доске пока нет опубликованных проектов.'}</p>}
@@ -105,7 +106,7 @@ export function ProjectDetail({ id }: { id: string }) {
         {project.contact_url ? <Button href={project.contact_url} target="_blank" rel="noopener noreferrer">Связаться с автором</Button>
           : <p>Автор пока не указал контакт.</p>}
         <div className="actions project-actions">
-          <Button onClick={() => query.refetch()} loading={query.isFetching}>Обновить</Button>
+          <RefreshButton refresh={query.refetch} />
           {project.can_edit && <>
             <Button disabled={publication.isPending} onClick={() => setEditing(true)}>Редактировать</Button>
             <Button type={project.published ? 'default' : 'primary'} loading={publication.isPending}
