@@ -79,7 +79,11 @@ window.addEventListener('pagehide', closeSession);
 window.addEventListener('pageshow', event => {
   if (event.persisted) location.reload();
 });
-window.addEventListener('focus', () => {
+window.addEventListener('focus', async () => {
+  if (closed) return;
+  // invalidateQueries would reuse an initial GET sent before publication changed.
+  await queryClient.cancelQueries({ predicate: q => q.state.status === 'pending'
+    && (q.queryKey[0] === 'catalogs' || q.queryKey[0] === 'participations') });
   if (!closed) void queryClient.invalidateQueries();
 });
 
