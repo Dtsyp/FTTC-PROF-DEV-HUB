@@ -1,4 +1,5 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import axios from 'axios';
+import { type Query, useMutation, useQuery } from '@tanstack/react-query';
 import type { components } from './schema';
 import { assertCurrentSession, http, offline, queryClient, readVisible } from './session';
 
@@ -31,11 +32,16 @@ type Change =
   | { action: 'result'; activity: string; body: Schema['Result'] };
 
 const changeKey = 'fttc-plan-change';
-function refreshPlans() {
-  return Promise.all([
-    queryClient.invalidateQueries({ queryKey: ['plans'] }),
-    queryClient.invalidateQueries({ queryKey: ['participation-plans'] }),
-  ]);
+async function refreshPlans(action?: Change['action']) {
+  function affected({ queryKey: [resource, view, , section] }: Query) {
+    if (resource === 'plans' && view === 'list') return !action || action === 'create' || action === 'goal';
+    if (resource === 'participation-plans') return !action || action === 'create' || action === 'tracks';
+    return (resource === 'plans' && view === 'detail') || (resource === 'meetings' && section === 'plan');
+  }
+  // A first GET may still contain the state from before another tab saved the plan.
+  await queryClient.cancelQueries({ predicate: affected });
+  assertCurrentSession();
+  await queryClient.invalidateQueries({ predicate: affected });
 }
 
 window.addEventListener('storage', event => {
@@ -65,6 +71,12 @@ export function usePlanChange(id: string) {
       try { if (!offline) localStorage.setItem(changeKey, crypto.randomUUID()); }
       catch { /* The current tab refreshes even when storage is unavailable. */ }
     },
-    onSettled: refreshPlans,
+    onSettled: (_data, error, change) => {
+      if (axios.isAxiosError(error) && [403, 404].includes(error.response?.status ?? 0)) {
+        // Never fall back to a plan denied by a write, even if the next GET fails.
+        return queryClient.resetQueries({ queryKey: ['plans'] });
+      }
+      return refreshPlans(change.action);
+    },
   });
 }

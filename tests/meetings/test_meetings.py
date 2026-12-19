@@ -264,7 +264,7 @@ class MeetingTest(unittest.TestCase):
         self.assertEqual([status for status, _ in denied], [401, 401])
         self.assertEqual(self.stored(plan), initial)
 
-    def comparison_fixture(self):
+    def comparison_fixture(self, track="extra_1"):
         teacher = self.teacher.request
         plan = self.plan(teacher, self.year)
         self.assertEqual(teacher.put(f"/api/plans/{plan}/tracks", headers=EDIT,
@@ -282,8 +282,104 @@ class MeetingTest(unittest.TestCase):
         catalog = "/api/catalog-cards/" + card["id"]
         version = editor.put(catalog + "/publication", headers=EDIT, data={"published": True}).json()["version"]
         record = teacher.put(catalog + "/participation", headers=EDIT, data={"plan_id": plan, "card_version": version,
-                             "track": "extra_1", "kind": "event", "due_date": "2027-05-20"}).json()["id"]
+                             "track": track, "kind": "event", "due_date": "2027-05-20"}).json()["id"]
         return plan, catalog, record, editor
+
+    def test_track_summary_archive_retry_and_reassignment(self):
+        teacher = self.teacher.request
+        plan, _, record, _ = self.comparison_fixture(track="learning")
+        path = "/api/plans/" + plan
+        comparison = self.base + "/annual-plans/" + plan
+        self.assertEqual(teacher.post(path + "/activities", headers=EDIT, data={
+            "title": "Открытое занятие", "track": "learning", "kind": "event", "due_date": "2027-05-30",
+        }).status, 201)
+        mark = f"/api/participations/{record}/mark"
+        for _ in range(2):
+            reply = teacher.put(mark, headers=EDIT, data={"version": 0, "marked": True})
+            self.assertEqual(reply.status, 200)
+        newer = self.plan(teacher, self.year + 1)
+        boss = self.context("supervisor-a")
+        other = self.context("supervisor-b")
+        self.closed(other.request.get(comparison))
+        rows = teacher.get(path).json()["activities"]
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(boss.request.get(comparison).json()["activities"], rows)
+
+        personal, page = self.teacher.new_page(), boss.new_page()
+        personal.set_viewport_size({"width": 390, "height": 844})
+        personal.goto("/plans")
+        page.goto(f"/meetings?employee={self.employee}&plan={newer}")
+        for view in (personal, page):
+            expect(view.get_by_text("Цель пока не указана", exact=False)).to_be_visible()
+            block = view.locator(".track-summary")
+            expect(block.locator(".track-empty")).to_contain_text("Learning")
+            view.get_by_label("Учебный год", exact=True).select_option(plan)
+            summary = block.locator("summary")
+            expect(summary).to_contain_text("Learning")
+            expect(summary).to_contain_text("В плане 3")
+            expect(summary).to_contain_text("С результатом 2")
+            expect(summary).to_contain_text("Без результата 1")
+            expect(summary).to_contain_text("Вручную 1 · Самоотметки 1")
+            expect(block.locator(".track-empty")).to_contain_text("Нет активностей")
+            expect(block.locator(":scope > *")).to_have_count(2)
+            reads = []
+            def record_read(req):
+                if "/api/" in req.url:
+                    reads.append(req.url)
+
+            view.on("request", record_read)
+            summary.click()
+            expect(block.locator("li")).to_have_count(3)
+            expect(block.locator("li").filter(has_text=MANUAL)).to_contain_text(RESULT)
+            event = block.locator("li").filter(has_text=EVENT)
+            expect(event).to_contain_text("Каталог")
+            expect(event).to_contain_text("Отмечено преподавателем")
+            expect(event.locator("time")).to_have_attribute("datetime", "2027-05-20")
+            self.assertTrue(view.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+            view.remove_listener("request", record_read)
+            self.assertEqual(reads, [])
+        self.assertEqual(personal.locator(".track-summary").inner_text().split(), block.inner_text().split())
+
+        # A slow refresh and a transient failure must preserve the expanded track and the draft.
+        node = block.locator("details").element_handle()
+        draft = page.get_by_role("textbox", name="Договорённости", exact=True)
+        draft.fill(AGREED)
+        refresh = page.get_by_role("button", name="Обновить сравнение")
+        held = []
+        page.route(BASE + comparison, lambda route: held.append(route))
+        with page.expect_request(BASE + comparison):
+            refresh.click()
+        expect(refresh).to_have_attribute("aria-busy", "true")
+        refresh.click(force=True)
+        expect(event).to_be_visible()
+        self.assertEqual(len(held), 1)
+        held.pop().fulfill(status=503, json={"detail": "Не удалось обновить ИПР"})
+        page.unroute(BASE + comparison)
+        retry = page.get_by_role("button", name="Повторить запрос")
+        expect(retry).to_be_visible()
+        expect(draft).to_have_value(AGREED)
+        self.assertTrue(node.evaluate("n => n.isConnected && n.open"))
+
+        # The personal tab refreshes via the change signal. The other session retries the comparison.
+        edit = self.teacher.new_page()
+        edit.goto("/participations/" + record)
+        edit.get_by_role("button", name="Снять отметку участия", exact=True).click()
+        expect(personal.locator(".track-summary summary")).to_contain_text("Самоотметки 0")
+        retry.click()
+        expect(summary).to_contain_text("С результатом 1")
+        expect(summary).to_contain_text("Без результата 2")
+        expect(event).to_contain_text("Без результата")
+        self.assertEqual(personal.locator(".track-summary").inner_text().split(), block.inner_text().split())
+        self.assertTrue(node.evaluate("n => n.isConnected && n.open"))
+        expect(draft).to_have_value(AGREED)
+
+        fixture("transfer")
+        refresh.click()
+        expect(block).to_have_count(0)
+        expect(draft).to_have_count(0)
+        self.closed(boss.request.get(comparison))
+        self.closed(boss.request.get(path))
+        self.assertEqual(other.request.get(comparison).json()["activities"], teacher.get(path).json()["activities"])
 
     def screenshot(self, page, name):
         if directory := os.environ.get("FTTC_MEETINGS_SCREENSHOTS"):
@@ -363,9 +459,15 @@ class MeetingTest(unittest.TestCase):
         agreement.fill(AGREED)
         comment.fill(PRIVATE)
         fixture("transfer")
+        # The denial is final even if the follow-up selector reads stall and the comparison fails.
+        delayed = []
+        for endpoint in paths[1:3]:
+            page.route(BASE + endpoint, lambda route: delayed.append(route))
+        page.route(BASE + paths[3], lambda route: route.fulfill(status=503))
         with page.expect_response(lambda r: r.url == BASE + self.history and r.request.method == "POST") as denied:
             page.get_by_role("button", name="Сохранить встречу").click()
         self.closed(denied.value)
+        expect(page.locator(".track-summary")).to_have_count(0)
         expect(comment).to_have_count(0)
         expect(agreement).to_have_count(0)
         expect(page.locator("body")).not_to_contain_text(PRIVATE)

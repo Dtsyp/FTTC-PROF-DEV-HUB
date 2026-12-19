@@ -8,8 +8,11 @@
 #plans .hint { margin-bottom: 1rem; }
 .plan-summary .section-heading { margin-bottom: .55rem; }
 #plan-goal { white-space: pre-wrap; overflow-wrap: anywhere; }
-.plan-tracks { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
-.plan-tracks > span, .plan-pending, .plan-done {
+.plan-summary .track-heading { margin-top: 1rem; gap: .5rem; }
+.track-heading .ant-btn-link { padding-inline: 0; }
+.comparison-goal { overflow-wrap: anywhere; white-space: pre-wrap; }
+.meeting-workspace .track-summary { margin-bottom: 1rem; }
+.plan-pending, .plan-done {
   display: inline-block; border-radius: .5rem; font-size: .8rem; font-weight: 600;
   background: #f1f4f9; color: #425677; padding: .35rem .65rem; overflow-wrap: anywhere;
 }
