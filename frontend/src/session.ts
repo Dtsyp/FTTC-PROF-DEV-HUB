@@ -83,7 +83,7 @@ window.addEventListener('focus', async () => {
   if (closed) return;
   // invalidateQueries would reuse an initial GET sent before publication changed.
   await queryClient.cancelQueries({ predicate: q => q.state.status === 'pending'
-    && (q.queryKey[0] === 'catalogs' || q.queryKey[0] === 'participations'
+    && (q.queryKey[0] === 'achievements' || q.queryKey[0] === 'catalogs' || q.queryKey[0] === 'participations'
       || q.queryKey[0] === 'plans' || (q.queryKey[0] === 'meetings' && q.queryKey[3] === 'plan')) });
   if (!closed) void queryClient.invalidateQueries();
 });

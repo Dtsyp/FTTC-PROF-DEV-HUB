@@ -11,6 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .access import access_router
+from .achievements import achievement_router
 from .auth import auth_router
 from .catalogs import catalog_router
 from .database import database_url
@@ -54,6 +55,7 @@ def create_app(*, local_login: bool = False) -> FastAPI:
 
     api.include_router(auth_router(engine))
     api.include_router(access_router(engine))
+    api.include_router(achievement_router(engine))
     api.include_router(plan_router(engine))
     api.include_router(meeting_router(engine))
     api.include_router(participation_router(engine))
@@ -74,6 +76,8 @@ def create_app(*, local_login: bool = False) -> FastAPI:
     @api.get("/meetings/{object_id:uuid}", include_in_schema=False)
     @api.get("/calendar", include_in_schema=False)
     @api.get("/portfolio", include_in_schema=False)
+    @api.get("/portfolio/new", include_in_schema=False)
+    @api.get("/portfolio/{object_id:uuid}", include_in_schema=False)
     @api.get("/participations", include_in_schema=False)
     @api.get("/participations/{object_id:uuid}", include_in_schema=False)
     @api.get("/catalogs", include_in_schema=False)

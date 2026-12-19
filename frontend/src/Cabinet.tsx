@@ -10,6 +10,7 @@ import { clearMeetingAttempt } from './meetingApi';
 import { MeetingDetail, MeetingWorkspace } from './Meetings';
 import { ProjectBoard, ProjectDetail, ProjectForm } from './Projects';
 import { ParticipationDetail, ParticipationList } from './Participation';
+import { AchievementDetail, AchievementForm, Portfolio } from './Achievements';
 import { Calendar } from './Calendar';
 import { CatalogDetail, CatalogList } from './Catalog';
 import { ReadError } from './ReadError';
@@ -62,8 +63,12 @@ function Content({ profile, section }: { profile: Profile; section: string }) {
       : <MeetingWorkspace profile={profile.id} />; break;
     case 'calendar': if (teacher && !id) return <Calendar />; break;
     case 'plans': if (teacher || supervisor) return <Plans profile={profile} />; break;
-    case 'participations': case 'portfolio':
-      if (teacher) return id ? <ParticipationDetail id={id} /> : <ParticipationList portfolio={section === 'portfolio'} />;
+    case 'portfolio':
+      if (teacher) return !id ? <Portfolio /> : id === 'new' ? <AchievementForm profile={profile.id} />
+        : <AchievementDetail key={id} id={id} profile={profile.id} />;
+      break;
+    case 'participations':
+      if (teacher) return id ? <ParticipationDetail id={id} /> : <ParticipationList />;
       break;
     case 'projects': return !id ? <ProjectBoard mine={params.get('mine') === 'true'} />
       : id === 'new' ? <ProjectForm /> : <ProjectDetail id={id} />;

@@ -149,11 +149,14 @@ export function CardParticipation({ card }: { card: Card }) {
   </section>;
 }
 
-export function ParticipationList({ portfolio }: { portfolio: boolean }) {
+export function ParticipationList({ portfolio = false }: { portfolio?: boolean }) {
   const list = useParticipations(undefined, portfolio);
-  const title = portfolio ? 'Портфолио' : 'Моё участие';
+
   return <>
-    <header className="section-heading"><h1>{title}</h1><RefreshButton refresh={list.refetch} /></header>
+    <header className="section-heading">
+      {portfolio ? <h2>Мероприятия из каталогов</h2> : <h1>Моё участие</h1>}
+      <RefreshButton refresh={list.refetch} label={portfolio ? 'Обновить отметки' : 'Обновить'} />
+    </header>
     {list.isPending && <p role="status">Загружаем записи…</p>}
     {list.isError && <ReadError error={list.error} retry={() => list.refetch()} />}
     {list.data && (list.data.length ? <ul className="cards">{list.data.map(item =>
