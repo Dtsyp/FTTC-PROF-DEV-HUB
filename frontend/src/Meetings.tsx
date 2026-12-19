@@ -1,6 +1,8 @@
 import { Link, useNavigate, useLocation } from 'react-router';
 import { type FormEvent } from 'react';
 import { Alert, Button, Input } from 'antd';
+import { activityResult } from './planResults';
+import { TrackSummary } from './TrackSummary';
 import { ActivityDescription } from './ActivityDescription';
 import { RefreshButton } from './RefreshButton';
 import { ReadError } from './ReadError';
@@ -67,13 +69,18 @@ function MeetingForm({ profile, employee, plan }: { profile: string; employee: s
 function PlanComparison({ profile, employee, plan }: { profile: string; employee: string; plan: string }) {
   const query = useAnnualComparison(profile, employee, plan);
   if (query.isPending) return <p role="status">Загружаем ИПР…</p>;
-  if (query.isError) return <ReadError error={query.error} retry={() => query.refetch()} />;
+  const warning = query.isError && <ReadError error={query.error} retry={() => query.refetch()} />;
+  if (warning && !query.data) return warning;
   if (!query.data) return <Alert type="warning" title="ИПР недоступен" />;
   const { activities, tracks } = query.data;
   return <>
     <section className="panel" aria-labelledby="comparison">
       <header className="section-heading"><h2 id="comparison">План и факт</h2>
         <RefreshButton refresh={query.refetch} label="Обновить сравнение" /></header>
+      {warning}
+      <p className="comparison-goal">{query.data.goal.trim() ? <>
+        <b>Цель на год</b> · {query.data.goal.trim()}</> : 'Цель пока не указана'}</p>
+      <TrackSummary plan={query.data} />
       {activities.length ? <div className="meeting-table-scroll"><table className="meeting-table">
         <thead><tr><th scope="col">Плановая активность</th><th scope="col">Источник</th><th scope="col">Срок в ИПР</th><th scope="col">Фактический результат</th></tr></thead>
         <tbody>{activities.map(item => <tr key={item.id}>
@@ -81,7 +88,7 @@ function PlanComparison({ profile, employee, plan }: { profile: string; employee
             {item.description && <ActivityDescription text={item.description} />}
           </th>
           <td>{item.source === 'manual' ? 'Вручную' : 'Каталог'}</td><td><MeetingDate value={item.due_date} /></td>
-          <td>{item.result ?? <span className="empty">Без результата</span>}</td>
+          <td>{activityResult(item) ?? <span className="empty">Без результата</span>}</td>
         </tr>)}</tbody>
       </table></div> : <p className="empty">В этом ИПР пока нет запланированных активностей.</p>}
     </section>

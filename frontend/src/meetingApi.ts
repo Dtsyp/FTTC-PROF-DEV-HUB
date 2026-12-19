@@ -122,6 +122,11 @@ export function useSaveMeeting(profile: string, employee: string) {
         if (status === 422) queryClient.setQueryData<Attempt>(attemptKey, { ...attempt, validationRejected: true });
         else if (status && [400, 401, 403, 404, 409].includes(status)) clearMeetingAttempt();
       }
+      if (status === 403 || status === 404) {
+        // An assignment may have ended. Drop the comparison before any retry can fail.
+        recheckEmployees(profile);
+        return queryClient.resetQueries({ queryKey: ['meetings', profile, employee] });
+      }
       return queryClient.invalidateQueries({ queryKey: ['meetings', profile] });
     },
   });

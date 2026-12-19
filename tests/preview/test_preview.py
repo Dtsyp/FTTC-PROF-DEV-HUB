@@ -6,6 +6,41 @@ from playwright.sync_api import expect, sync_playwright
 
 
 class PreviewTest(unittest.TestCase):
+    def test_track_columns_in_plan_and_comparison(self):
+        browser = self.enterContext(sync_playwright()).chromium.launch()
+        self.addCleanup(browser.close)
+        page = browser.new_page(offline=True)
+        page.goto(Path("frontend/dist/FTTC-Cabinet.html").resolve().as_uri())
+        page.get_by_role("link", name="Открыть ИПР").click()
+        for table in (".plan-table", ".meeting-table"):
+            if table == ".meeting-table":
+                page.get_by_role("button", name="Руководитель", exact=True).click()
+                page.get_by_role("link", name="План и факт").first.click()
+            expect(page.locator(table)).to_be_visible()
+            summaries = page.locator(".track-summary summary")
+            summaries.first.click()
+            expect(page.locator(".track-summary li").first).to_be_visible()
+            page.evaluate("document.fonts.ready")
+            for width in (320, 390, 768, 851, 1001, 1360):
+                with self.subTest(table=table, width=width):
+                    page.set_viewport_size({"width": width, "height": 900})
+                    self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+                    for summary in summaries.all():
+                        tops = summary.locator("strong").evaluate_all(
+                            "counts => counts.map(n => n.getBoundingClientRect().top)"
+                        )
+                        self.assertEqual(len(tops), 3)
+                        self.assertLessEqual(max(tops) - min(tops), 1)
+                    rows = page.locator(f".track-summary details[open] li, {table} tbody tr")
+                    if width > 850:
+                        rows = rows.or_(summaries).or_(page.locator(f"{table} thead tr"))
+                    starts = rows.evaluate_all("""rows => rows.map(row =>
+                        [...row.children].slice(0, 4).map(cell =>
+                            cell.getBoundingClientRect().left + parseFloat(getComputedStyle(cell).paddingLeft)
+                        ))""")
+                    for column in zip(*starts, strict=True):
+                        self.assertLessEqual(max(column) - min(column), 1)
+
     def test_standalone_roles_and_mobile_drawer(self):
         runtime = self.enterContext(sync_playwright())
         browser = runtime.chromium.launch()
@@ -16,6 +51,10 @@ class PreviewTest(unittest.TestCase):
         page.goto(Path("frontend/dist/FTTC-Cabinet.html").resolve().as_uri())
         expect(page.locator(".progress")).to_contain_text("3 из 6")
         page.get_by_role("link", name="Открыть ИПР").click()
+        tracks = page.locator(".track-summary summary")
+        expect(tracks).to_have_count(2)
+        expect(tracks.first).to_contain_text("Вручную 0 · Самоотметки 2")
+        expect(tracks.last).to_contain_text("Вручную 1 · Самоотметки 0")
         page.get_by_role("button", name="Добавить описание").last.click()
         page.get_by_role("textbox", name="Описание", exact=True).fill("SYN-DESC\n" + "я" * 180)
         page.get_by_role("button", name="Сохранить описание").click()
@@ -29,6 +68,9 @@ class PreviewTest(unittest.TestCase):
         page.get_by_role("button", name="Руководитель", exact=True).click()
         expect(page.locator(".staff-row")).to_have_count(4)
         page.get_by_role("link", name="План и факт").first.click()
+        expect(tracks.last).to_contain_text("Вручную 2 · Самоотметки 0")
+        tracks.last.click()
+        expect(page.locator(".track-summary details[open]")).to_contain_text("SYN-PREVIEW")
         expect(page.locator(".meeting-table")).to_contain_text("SYN-PREVIEW")
         expect(page.locator(".meeting-table")).to_contain_text("SYN-DESC")
         page.get_by_role("button", name="Показать полностью").click()

@@ -3,13 +3,13 @@ import { Link } from 'react-router';
 import { ArrowRight, CalendarDays, Check, ChevronRight, Compass, FileText, FolderPlus,
   History, MessagesSquare, Plus, UsersRound } from 'lucide-react';
 import { Input } from 'antd';
+import { activityResult } from './planResults';
 import { usePlan, usePlans, type AnnualPlan } from './planApi';
 import { useMeetingEmployees } from './meetingApi';
 import { ReadError } from './ReadError';
 import type { Profile } from './session';
 
 type Activity = AnnualPlan['activities'][number];
-const done = (a: Activity) => a.source === 'catalog' ? a.marked : !!a.result;
 const kinds = { training: 'Обучение', project: 'Проект', event: 'Мероприятие' };
 const year = (start: number) => start + '/' + (start + 1);
 const activityUrl = (item: Activity, plan: string) => item.source === 'catalog'
@@ -18,7 +18,7 @@ export const initials = (name: string) => name.trim().split(/\s+/).filter(w => /
 
 function Hero({ plan }: { plan?: AnnualPlan }) {
   const total = plan?.activities.length ?? 0;
-  const count = plan?.activities.filter(done).length ?? 0;
+  const count = plan?.activities.filter(activityResult).length ?? 0;
   const percent = total ? Math.round(100 * count / total) : 0;
   return <section className="hero">
     <svg className="contours" viewBox="0 0 600 260" preserveAspectRatio="none" aria-hidden="true">
@@ -27,7 +27,7 @@ function Hero({ plan }: { plan?: AnnualPlan }) {
     </svg>
     <div className="goal">
       <div className="eyebrow"><FileText size={17} />{plan?.start_year ? 'Мой ИПР · ' + year(plan.start_year) : 'Индивидуальный план развития'}</div>
-      <h2>{plan ? plan.goal || 'Определите цель на учебный год' : 'Создайте свой первый план развития'}</h2>
+      <h2>{plan ? plan.goal.trim() || 'Определите цель на учебный год' : 'Создайте свой первый план развития'}</h2>
       <Link to={plan ? '/plans?plan=' + plan.id : '/plans?create=1'}>{plan ? 'Открыть ИПР' : 'Создать ИПР'}<ArrowRight size={17} /></Link>
     </div>
     {plan && <div className="progress">
@@ -41,7 +41,7 @@ function Hero({ plan }: { plan?: AnnualPlan }) {
 
 function ActivityPanel({ plan, finished }: { plan: AnnualPlan; finished: boolean }) {
   const today = new Date().toLocaleDateString('sv-SE');
-  const items = plan.activities.filter(a => done(a) === finished)
+  const items = plan.activities.filter(a => !!activityResult(a) === finished)
     .sort((a, b) => {
       const order = a.due_date.localeCompare(b.due_date);
       if (finished || (a.due_date < today && b.due_date < today)) return -order;
@@ -137,7 +137,7 @@ export function Team({ profile, directory = false }: { profile: Profile; directo
         return <div className="staff-row" key={person.id}>
           <div><span className="monogram">{initials(person.display_name)}</span><div><b>{person.display_name}</b>
             {plan?.start_year ? <Link to={'/plans?plan=' + plan.id}>ИПР {year(plan.start_year)}</Link> : <small>Плана пока нет</small>}</div></div>
-          <p>{plan?.goal || (plan ? 'Цель пока не указана' : '—')}</p>
+          <p>{plan?.goal.trim() || (plan ? 'Цель пока не указана' : '—')}</p>
           <div>{plan && <Link to={url}><MessagesSquare size={16} />План и факт</Link>}
             <Link to={url + '&view=history'}><History size={16} />История встреч</Link></div>
         </div>;

@@ -3,6 +3,8 @@ import axios from 'axios';
 import { Alert, Button, Drawer, Input } from 'antd';
 import { CalendarDays, Pencil, Plus } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router';
+import { activityResult } from './planResults';
+import { TrackSummary } from './TrackSummary';
 import { ActivityDescription } from './ActivityDescription';
 import { ReadError } from './ReadError';
 import { type AnnualPlan, type PlanSummary, usePlan, usePlanChange, usePlans } from './planApi';
@@ -136,10 +138,11 @@ function Activities({ plan, edit }: { plan: AnnualPlan; edit: (editor: Editor) =
   }, [target]);
   if (!plan.activities.length) return <p id="activity-list" className="empty">Активностей пока нет.</p>;
   return <table className="plan-table">
-    <thead><tr><th>Активность</th><th>Срок</th><th>Статус и результат</th></tr></thead>
+    <thead><tr><th>Активность</th><th>Источник</th><th>Срок в ИПР</th><th>Статус и результат</th></tr></thead>
     <tbody id="activity-list">{plan.activities.map(item => {
       const catalog = item.source === 'catalog';
-      const done = catalog ? item.marked : !!item.result;
+      const result = activityResult(item);
+      const done = !!result;
       return <tr key={item.id} id={'activity-' + item.id} className="activity" data-current={target === item.id || undefined}>
         <th scope="row">{item.title}<small>{plan.tracks.find(t => t.code === item.track)?.name} · {kinds[item.kind]}</small>
           {item.description && <ActivityDescription text={item.description} />}
@@ -148,11 +151,12 @@ function Activities({ plan, edit }: { plan: AnnualPlan; edit: (editor: Editor) =
             {item.description ? 'Изменить описание' : 'Добавить описание'}
           </Button>}
         </th>
+        <td>{catalog ? 'Каталог' : 'Вручную'}</td>
         <td><time dateTime={item.due_date}>{date.format(new Date(item.due_date))}</time></td>
         <td>
           <span className={done ? 'plan-done' : 'plan-pending'}>{!done ? 'Запланировано' :
             catalog ? 'Участие отмечено' : 'Выполнено'}</span>
-          {done && <small>{catalog ? 'Отмечено преподавателем' : item.result}</small>}
+          {done && <small>{result}</small>}
           {plan.editable && catalog && <Link to={'/participations/' + item.id}>Открыть личную запись</Link>}
           {plan.editable && !catalog && !done && <Button type="link" onClick={() => edit({ action: 'result', activity: item.id })}>
             Отметить результат
@@ -171,19 +175,20 @@ function PlanDetail({ plan, edit }: { plan: AnnualPlan; edit: (editor: Editor) =
       <div className="section-heading">
         <h2 id="plan-heading">ИПР · {yearName(plan.start_year)}</h2>
         {plan.editable && (ready || !annual) && <Button icon={<Pencil size={15} />} onClick={() => edit({ action: 'goal' })}>
-          {plan.goal ? 'Изменить цель' : 'Указать цель'}
+          {plan.goal.trim() ? 'Изменить цель' : 'Указать цель'}
         </Button>}
       </div>
       {annual && plan.activities.length > 0 && <div className="plan-count">
-        Выполнено {plan.activities.filter(item => item.source === 'catalog' ? item.marked : !!item.result).length} из {plan.activities.length}
+        Выполнено {plan.activities.filter(activityResult).length} из {plan.activities.length}
       </div>}
-      <p id="plan-goal">{plan.goal || 'Цель пока не указана'}</p>
-      <div className="plan-tracks">
-        {plan.tracks.filter(t => t.selected).map(t => <span key={t.code}>{t.name}</span>)}
-        {plan.editable && annual && <Button type={ready ? 'link' : 'primary'} onClick={() => edit({ action: 'tracks' })}>
+      <p id="plan-goal">{plan.goal.trim() || 'Цель пока не указана'}</p>
+      {annual && <div className="section-heading track-heading">
+        <h2>По трекам</h2>
+        {plan.editable && <Button type={ready ? 'link' : 'primary'} onClick={() => edit({ action: 'tracks' })}>
           {ready ? 'Изменить треки' : 'Выбрать треки'}
         </Button>}
-      </div>
+      </div>}
+      {annual && <TrackSummary plan={plan} />}
       {plan.editable && annual && !ready && <p className="hint">Выберите дополнительный трек, чтобы указать цель и добавить активности.</p>}
     </section>
     <section className="panel">
