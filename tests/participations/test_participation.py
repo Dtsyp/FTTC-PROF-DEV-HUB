@@ -534,7 +534,10 @@ class ParticipationTest(unittest.TestCase):
         expect(button).to_have_attribute("aria-pressed", "true")
         self.assertTrue(node.evaluate("n => n.isConnected"))
         self.assertEqual(requests, [endpoint, BASE + CATALOG] * 2)
-        page.get_by_role("button", name="Избранное", exact=True).click()
+        # The original row is already marked. Wait for the filtered read before withdrawing the card.
+        with page.expect_response(BASE + SEARCH) as favorites:
+            page.get_by_role("button", name="Избранное", exact=True).click()
+        self.assertEqual(favorites.value.status, 200)
         expect(button).to_have_attribute("aria-pressed", "true")
         # A denied write must clear the old list and its count even if the next read fails.
         self.assertEqual(self.publication(path, False).status, 200)
