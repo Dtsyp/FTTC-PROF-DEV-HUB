@@ -1,4 +1,4 @@
-name: PostgreSQL migrations
+name: PR tests
 
 on:
   pull_request:
@@ -8,11 +8,45 @@ permissions:
   contents: read
 
 jobs:
-  migrations:
+  frontend:
+    name: Frontend tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.13.18'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24.22.3'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        id: install
+        run: |
+          python -m pip install -r tests/web/requirements.txt
+          python -m playwright install --with-deps --only-shell chromium
+          npm ci --prefix frontend
+      - name: Build the standalone cabinet and test it in Chromium
+        run: |
+          npm --prefix frontend run build:preview
+          python -m unittest discover -s tests/preview -v
+      - name: Check TypeScript against FastAPI
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          python -m app.generate_types
+          git ls-files --error-unmatch frontend/src/schema.d.ts
+          git diff --exit-code -- frontend/src/schema.d.ts
+
+  backend:
+    name: Backend tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      COMPOSE_PROJECT_NAME: fttc-db-test
+      COMPOSE_PROJECT_NAME: fttc-backend-test
       FTTC_DB_NAME: fttc_test
       FTTC_DB_PORT: '55433'
     steps:
@@ -31,41 +65,63 @@ jobs:
         run: |
           python -m pip install -r tests/web/requirements.txt
           python -m playwright install --with-deps --only-shell chromium
-      - name: Generate TypeScript from FastAPI and build the cabinet
-        run: |
           npm ci --prefix frontend
-          python -m app.generate_types
-          git ls-files --error-unmatch frontend/src/schema.d.ts
-          git diff --exit-code -- frontend/src/schema.d.ts
-          npm --prefix frontend run build
-          npm --prefix frontend run build:preview
-          python -m unittest discover -s tests/preview -v
+      - name: Build the client served by FastAPI for browser tests
+        run: npm --prefix frontend run build
+      - name: Start an empty PostgreSQL cluster
+        run: |
+          cp .env.example .env
+          docker compose up -d --wait db
+      - name: Apply migrations to the backend test database
+        run: |
+          python -m alembic upgrade head
+          python -m alembic current --check-heads
+      - name: Run all API and integration suites
+        shell: bash
+        run: |
+          failed=0
+          for suite in tests/*/; do
+            # Separate jobs own the contracts, empty database, preview and start page.
+            case "$suite" in
+              tests/contracts/|tests/database/|tests/preview/|tests/web/|tests/__pycache__/) continue ;;
+            esac
+            echo "::group::$suite"
+            if python -m unittest discover -s "$suite" -v; then
+              echo "- $suite passed" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "- $suite failed" >> "$GITHUB_STEP_SUMMARY"
+              failed=1
+            fi
+            echo "::endgroup::"
+          done
+          exit "$failed"
+      - name: Remove disposable cluster
+        if: always()
+        run: docker compose down -v
+
+  migrations:
+    name: PostgreSQL migrations
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      COMPOSE_PROJECT_NAME: fttc-db-test
+      FTTC_DB_NAME: fttc_test
+      FTTC_DB_PORT: '55433'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.13.18'
+      - name: Install application dependencies
+        run: python -m pip install -r requirements.txt
       - name: Start an empty PostgreSQL cluster
         run: |
           cp .env.example .env
           docker compose up -d --wait db
       - name: Verify migrations and application privileges
         run: python -m unittest discover -s tests/database -v
-      - name: Verify local and pilot sessions over HTTP and Chromium
-        run: python -m unittest discover -s tests/auth -v
-      - name: Verify object access over HTTP and the access contract matrix
-        run: |
-          python -m unittest discover -s tests/access -v
-          python tests/contracts/access/validate.py
-      - name: Verify annual plans, archive and concurrent creation over HTTP and Chromium
-        run: python -m unittest discover -s tests/plans -v
-      - name: Verify catalog contracts, publication and account switches in Chromium
-        run: |
-          python tests/contracts/catalog/test_catalog.py -v
-          python -m unittest discover -s tests/catalogs -v
-      - name: Verify project drafts, publication and owner access in Chromium
-        run: python -m unittest discover -s tests/projects -v
-      - name: Verify participation, concurrent marks and portfolio in Chromium
-        run: python -m unittest discover -s tests/participations -v
-      - name: Verify meeting history, assignment transfers and plan comparison in Chromium
-        run: python -m unittest discover -s tests/meetings -v
-      - name: Verify manual portfolio entries, conflicts and owner access
-        run: python -m unittest discover -s tests/portfolio -v
       - name: Connect as the app and apply the next revision
         run: |
           docker compose exec -T db sh -ec 'PGPASSWORD="$FTTC_APP_PASSWORD" psql -X -h 127.0.0.1 -U fttc_app -d "$POSTGRES_DB" -c "SELECT current_database(), current_user"'
