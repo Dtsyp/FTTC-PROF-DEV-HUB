@@ -122,9 +122,11 @@ export function useProfile() {
   });
 }
 
-export async function readVisible<T>(path: string, signal: AbortSignal): Promise<T | null> {
+export async function readVisible<T>(path: string, signal: AbortSignal, body?: object): Promise<T | null> {
   try {
-    const response = await http.get<T>(path, { signal });
+    const response = body === undefined
+      ? await http.get<T>(path, { signal })
+      : await http.post<T>(path, body, { signal });
     return response.data;
   } catch (error) {
     if (axios.isAxiosError(error) && [403, 404].includes(error.response?.status ?? 0)) {

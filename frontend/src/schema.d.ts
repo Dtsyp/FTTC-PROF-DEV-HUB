@@ -574,6 +574,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/catalog-cards/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Search Cards */
+        post: operations["search_cards_api_catalog_cards_search_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/catalog-cards/editor-options": {
         parameters: {
             query?: never;
@@ -925,6 +942,10 @@ export interface components {
             id: string;
             /** Title */
             title: string;
+            /** Card Type */
+            card_type: string | null;
+            /** Tracks */
+            tracks: string[];
             /** Version */
             version: number;
             /** Catalog Kind */
@@ -946,6 +967,10 @@ export interface components {
             time_group: "current" | "past" | "unknown";
             /** Can Edit */
             can_edit: boolean;
+            /** Track Names */
+            track_names: {
+                [key: string]: string;
+            };
             review?: components["schemas"]["Review"] | null;
         };
         /** CardEdit */
@@ -972,6 +997,10 @@ export interface components {
             id: string;
             /** Title */
             title: string;
+            /** Card Type */
+            card_type: string | null;
+            /** Tracks */
+            tracks: string[];
             /** Version */
             version: number;
             /** Catalog Kind */
@@ -1018,10 +1047,43 @@ export interface components {
         };
         /** CatalogList */
         CatalogList: {
+            /** Total */
+            total: number;
+            /** Types */
+            types: string[];
+            /** Track Names */
+            track_names: {
+                [key: string]: string;
+            };
             /** Items */
             items: components["schemas"]["CatalogCard"][];
             /** Can Edit */
             can_edit: boolean;
+        };
+        /** CatalogSearch */
+        CatalogSearch: {
+            /**
+             * Q
+             * @default
+             */
+            q: string;
+            /** Kind */
+            kind?: ("internal" | "external") | null;
+            /**
+             * Favorites
+             * @default false
+             */
+            favorites: boolean;
+            /** Dates */
+            dates?: ("current" | "past" | "unknown") | null;
+            /** Starts On */
+            starts_on?: string | null;
+            /** Ends On */
+            ends_on?: string | null;
+            /** Types */
+            types?: string[];
+            /** Tracks */
+            tracks?: string[];
         };
         /** DescriptionEdit */
         DescriptionEdit: {
@@ -1514,6 +1576,10 @@ export interface components {
             id: string;
             /** Title */
             title: string;
+            /** Card Type */
+            card_type: string | null;
+            /** Tracks */
+            tracks: string[];
             /** Version */
             version: number;
             /** Catalog Kind */
@@ -2869,6 +2935,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CatalogCard"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_cards_api_catalog_cards_search_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogSearch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogList"];
                 };
             };
             /** @description Validation Error */

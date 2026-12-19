@@ -59,18 +59,25 @@ export const plans = [
   ]),
 ];
 
-function card(title: string, catalog_kind: 'external' | 'internal', offset: number): Schema['CatalogCard'] {
-  return { id: nextId(), title, catalog_kind, published: true, favorite: false, can_edit: false, version: 1,
+function card(title: string, catalog_kind: 'external' | 'internal', offset: number,
+              card_type: string | null = null, tracks: string[] = []): Schema['CatalogCard'] {
+  return { id: nextId(), title, catalog_kind, card_type, tracks, published: true, favorite: false, can_edit: false, version: 1,
     starts_on: date(offset), ends_on: null, time_group: offset < 0 ? 'past' : 'current',
     source_url: 'https://' + (catalog_kind === 'internal' ? 'campus' : 'events') + '.example.org/' + sequence };
 }
-export const cards = [
-  card('Обратная связь на занятиях по английскому', 'internal', 2),
-  card('Сторителлинг в научных презентациях', 'external', 8),
-  card('Как вести дискуссии в разноуровневой группе', 'internal', 14),
-  card('Конференция по академическому английскому', 'external', 27),
+const pastCourses = [
   card('Практикум по публичным выступлениям', 'external', -7),
   card('Формирующее оценивание в языковых курсах', 'internal', -24),
+];
+export const cards: Schema['CatalogCard'][] = [
+  card('Обратная связь на занятиях по английскому', 'internal', 2, 'Курс', ['learning', 'extra_1']),
+  card('Сторителлинг в научных презентациях', 'external', 8, 'Вебинар', ['learning']),
+  card('Как вести дискуссии в разноуровневой группе', 'internal', 14),
+  card('Конференция по академическому английскому', 'external', 27, 'Конференция', ['extra_2']),
+  { ...card('Академическое письмо на английском', 'internal', 30, 'Курс', ['learning']), ends_on: date(34) },
+  card('Академическое письмо на английском', 'external', 34, 'Вебинар', ['learning']),
+  ...pastCourses,
+  { ...card('Мастерская для преподавателей', 'internal', 0), starts_on: null, time_group: 'unknown' },
 ];
 
 export function participation(plan: Plan, item: Schema['CatalogCard'], fields: Schema['Planning'],
@@ -91,7 +98,7 @@ export function participation(plan: Plan, item: Schema['CatalogCard'], fields: S
   };
 }
 
-export const records = [cards[0], cards[4], cards[5]].map(item => participation(current, item, {
+export const records = [cards[0], ...pastCourses].map(item => participation(current, item, {
   plan_id: current.id, card_version: item.version, kind: item.catalog_kind === 'internal' ? 'training' : 'event',
   track: 'learning', due_date: item.starts_on!,
 }, item.time_group === 'past'));
