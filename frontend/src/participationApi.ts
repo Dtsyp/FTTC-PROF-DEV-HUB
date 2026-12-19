@@ -27,6 +27,22 @@ window.addEventListener('storage', event => {
 
 const detailKey = (id: string) => [...key, 'detail', id];
 
+export type CalendarEntry = components['schemas']['CalendarEntry'];
+
+const calendarKey = [...key, 'calendar'];
+export async function refreshCalendar() {
+  await queryClient.cancelQueries({ queryKey: calendarKey });
+  assertCurrentSession();
+  await queryClient.invalidateQueries({ queryKey: calendarKey });
+}
+
+export function useCalendar() {
+  return useQuery({
+    queryKey: calendarKey,
+    queryFn: ({ signal }) => readVisible<CalendarEntry[]>('/calendar', signal),
+  });
+}
+
 export function useParticipationPlans() {
   return useQuery({
     queryKey: ['participation-plans'],

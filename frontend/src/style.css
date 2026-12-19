@@ -87,3 +87,14 @@ dd { margin: .3rem 0 0; font-size: 1rem; line-height: 1.55; overflow-wrap: anywh
 .date-change { display: grid; gap: .3rem; padding: .9rem 1rem; background: #fff7e6; color: #684313; border-radius: 10px; font-size: .9rem; }
 .summary .date-change { margin-top: .8rem; }
 .participation-actions .hint { margin-top: 0; }
+
+.subnav .ant-btn { margin-left: auto; }
+.catalog-result { grid-template-columns: minmax(0, 1fr) minmax(11rem, 28%) auto; }
+.bookmark .ant-btn[aria-pressed=true] { background: #eaf0ff; color: #214dce; border-color: #bfcefa; }
+.bookmark [role=alert] { display: block; max-width: 13rem; margin-top: .5rem; color: #af2525; font-size: .85rem; }
+@media (max-width: 740px) {
+  .subnav .ant-btn { margin-left: 0; }
+  .catalog-result { grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+  .catalog-result .date-summary { grid-row: 2; grid-column: 1 / -1; padding: 0; border: 0; }
+  .catalog-result .bookmark [role=alert] { max-width: 7rem; }
+}

@@ -3,13 +3,14 @@ import { ConfigProvider, Button, Alert, Drawer } from 'antd';
 import ruRU from 'antd/locale/ru_RU';
 import { QueryClientProvider, useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useParams, Route, Routes } from 'react-router';
-import { CalendarCheck, ChevronRight, Compass, FileText, FolderKanban,
+import { CalendarCheck, CalendarDays, ChevronRight, Compass, FileText, FolderKanban,
   GraduationCap, House, LogOut, Menu, MessagesSquare, UsersRound, type LucideIcon } from 'lucide-react';
 import { changeSession, http, offline, queryClient, useProfile, type Profile } from './session';
 import { clearMeetingAttempt } from './meetingApi';
 import { MeetingDetail, MeetingWorkspace } from './Meetings';
 import { ProjectBoard, ProjectDetail, ProjectForm } from './Projects';
 import { ParticipationDetail, ParticipationList } from './Participation';
+import { Calendar } from './Calendar';
 import { CatalogDetail, CatalogList } from './Catalog';
 import { ReadError } from './ReadError';
 import { Plans } from './Plans';
@@ -59,13 +60,14 @@ function Content({ profile, section }: { profile: Profile; section: string }) {
     case 'team': if (supervisor) return <Team profile={profile} directory />; break;
     case 'meetings': if (supervisor) return id ? <MeetingDetail profile={profile.id} id={id} />
       : <MeetingWorkspace profile={profile.id} />; break;
+    case 'calendar': if (teacher && !id) return <Calendar />; break;
     case 'plans': if (teacher || supervisor) return <Plans profile={profile} />; break;
     case 'participations': case 'portfolio':
       if (teacher) return id ? <ParticipationDetail id={id} /> : <ParticipationList portfolio={section === 'portfolio'} />;
       break;
     case 'projects': return !id ? <ProjectBoard mine={params.get('mine') === 'true'} />
       : id === 'new' ? <ProjectForm /> : <ProjectDetail id={id} />;
-    case 'catalogs': return !id || id === 'new' ? <CatalogList create={!!id} /> : <CatalogDetail id={id} teacher={teacher} />;
+    case 'catalogs': return !id || id === 'new' ? <CatalogList teacher={teacher} create={!!id} /> : <CatalogDetail id={id} teacher={teacher} />;
   }
   return <section className="panel"><h1>Раздел недоступен</h1><Link to="/">На главную</Link></section>;
 }
@@ -82,7 +84,7 @@ function Workspace({ profile, preview }: { profile: Profile } & Preview) {
   const supervisor = profile.roles.includes('supervisor');
   const groups: [string, NavItem[]][] = [['', [['home', 'Главная', House]]]];
   if (teacher) groups[0][1].push(['plans', 'Мой ИПР', FileText], ['portfolio', 'Портфолио', GraduationCap],
-    ['participations', 'Моё участие', CalendarCheck]);
+    ['participations', 'Моё участие', CalendarCheck], ['calendar', 'Календарь', CalendarDays]);
   if (supervisor) groups.push(['Руководство', [['team', 'Мои сотрудники', UsersRound], ['meetings', 'Встречи 1-на-1', MessagesSquare]]]);
   groups.push(['Развитие', [['catalogs', 'Возможности', Compass], ['projects', 'Доска проектов', FolderKanban]]]);
   const label = groups.flatMap(g => g[1]).find(item => item[0] === section)?.[1] ?? 'ИПР сотрудника';

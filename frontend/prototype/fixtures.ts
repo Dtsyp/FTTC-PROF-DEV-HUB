@@ -60,7 +60,7 @@ export const plans = [
 ];
 
 function card(title: string, catalog_kind: 'external' | 'internal', offset: number): Schema['CatalogCard'] {
-  return { id: nextId(), title, catalog_kind, published: true, can_edit: false, version: 1,
+  return { id: nextId(), title, catalog_kind, published: true, favorite: false, can_edit: false, version: 1,
     starts_on: date(offset), ends_on: null, time_group: offset < 0 ? 'past' : 'current',
     source_url: 'https://' + (catalog_kind === 'internal' ? 'campus' : 'events') + '.example.org/' + sequence };
 }

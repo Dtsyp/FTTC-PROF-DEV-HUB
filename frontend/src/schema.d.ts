@@ -314,6 +314,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Calendar */
+        get: operations["calendar_api_calendar_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/participations": {
         parameters: {
             query?: never;
@@ -523,6 +540,24 @@ export interface paths {
         patch: operations["edit_title_api_catalog_cards__object_id__patch"];
         trace?: never;
     };
+    "/api/catalog-cards/{object_id}/favorite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save Favorite */
+        put: operations["save_favorite_api_catalog_cards__object_id__favorite_put"];
+        post?: never;
+        /** Remove Favorite */
+        delete: operations["remove_favorite_api_catalog_cards__object_id__favorite_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/catalog-cards/{object_id}/publication": {
         parameters: {
             query?: never;
@@ -647,6 +682,38 @@ export interface components {
             /** Activities */
             activities: components["schemas"]["PlanActivity"][];
         };
+        /** CalendarEntry */
+        CalendarEntry: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /**
+             * Catalog Kind
+             * @enum {string}
+             */
+            catalog_kind: "internal" | "external";
+            /** Starts On */
+            starts_on: string | null;
+            /** Ends On */
+            ends_on: string | null;
+            /** Original Start */
+            original_start: string | null;
+            /** Original End */
+            original_end: string | null;
+            /** Available */
+            available: boolean;
+            /** Marked */
+            marked: boolean;
+            /**
+             * Due Date
+             * Format: date
+             */
+            due_date: string;
+        };
         /** CardEdit */
         CardEdit: {
             /** Title */
@@ -683,6 +750,8 @@ export interface components {
             source_url: string | null;
             /** Published */
             published: boolean;
+            /** Favorite */
+            favorite: boolean;
             /**
              * Time Group
              * @enum {string}
@@ -1854,6 +1923,26 @@ export interface operations {
             };
         };
     };
+    calendar_api_calendar_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarEntry"][];
+                };
+            };
+        };
+    };
     mine_api_participations_get: {
         parameters: {
             query?: {
@@ -2452,6 +2541,68 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CardTitle"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_favorite_api_catalog_cards__object_id__favorite_put: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-FTTC-Action": "edit";
+            };
+            path: {
+                object_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_favorite_api_catalog_cards__object_id__favorite_delete: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-FTTC-Action": "edit";
+            };
+            path: {
+                object_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

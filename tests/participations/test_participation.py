@@ -69,6 +69,7 @@ class ParticipationTest(unittest.TestCase):
                         (SELECT id FROM hub.catalog_participations WHERE card_id = :card)
                 """), {"card": card})
                 conn.execute(text("DELETE FROM hub.catalog_participations WHERE card_id = :card"), {"card": card})
+                conn.execute(text("DELETE FROM hub.catalog_favorites WHERE card_id = :card"), {"card": card})
                 conn.execute(text("DELETE FROM hub.catalog_cards WHERE id = :card"), {"card": card})
             for plan in self.plans:
                 conn.execute(text("DELETE FROM hub.plans WHERE id = :plan"), {"plan": plan})
@@ -141,7 +142,7 @@ class ParticipationTest(unittest.TestCase):
         portfolio = client.get(PERSONAL, params={"marked_only": True}).json()
         self.assertEqual(sum(row["id"] == record for row in portfolio), int(marked))
 
-    def concurrent_puts(self, context, path, bodies, *, expire_while_waiting=False):
+    def concurrent_puts(self, context, path, bodies, *, expire_while_waiting=False, favorites=False):
         cookie = context.cookies()[0]
         headers = EDIT | {"Content-Type": "application/json", "Cookie": f"{cookie['name']}={cookie['value']}"}
 
@@ -149,13 +150,14 @@ class ParticipationTest(unittest.TestCase):
             request = Request(BASE + endpoint, method="PUT", headers=headers, data=json.dumps(body).encode())
             try:
                 with urlopen(request, timeout=20) as reply:
-                    return reply.status, json.load(reply)
+                    return reply.status, None if reply.status == 204 else json.load(reply)
             except HTTPError as exc:
                 return exc.code, json.load(exc)
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             with self.db.begin() as lock, self.db.connect() as observer:
-                lock.execute(text("LOCK TABLE hub.plans IN EXCLUSIVE MODE"))
+                lock.execute(text("LOCK TABLE hub.catalog_cards IN EXCLUSIVE MODE" if favorites else
+                                  "LOCK TABLE hub.plans IN EXCLUSIVE MODE"))
                 pid = lock.scalar(text("SELECT pg_backend_pid()"))
                 paths = [path] * len(bodies) if isinstance(path, str) else path
                 futures = [pool.submit(put, url, body) for url, body in zip(paths, bodies, strict=True)]
@@ -295,7 +297,7 @@ class ParticipationTest(unittest.TestCase):
             self.assertEqual(reply.status, 401)
         self.assertEqual(self.db_state(card["id"]), previous)
 
-    def plan_from_card(self, page, card, plan, screenshot=False):
+    def plan_from_card(self, page, card, plan, screenshot=False, due_date=DATE):
         page.goto("/catalogs/" + card["id"])
         expect(page.get_by_role("heading", name=card["title"], exact=True)).to_be_visible()
         selector = page.get_by_role("combobox", name="Годовой ИПР", exact=True)
@@ -306,7 +308,7 @@ class ParticipationTest(unittest.TestCase):
         due = page.get_by_label("Срок в ИПР")
         if card["starts_on"] is None:
             expect(due).to_have_value("")
-        due.fill(DATE)
+        due.fill(due_date)
         if screenshot:
             self.screenshot(page, "catalog")
         page.get_by_role("button", name="Запланировать", exact=True).click()
@@ -434,6 +436,309 @@ class ParticipationTest(unittest.TestCase):
                                 data=fields | {"starts_on": date})
         self.assertEqual(reply.status, 200, reply.text())
         return reply.json()
+
+    def test_favorite_scope_replay_and_history(self):
+        ctx = self.context("teacher-a")
+        owner, peer = ctx.request, self.context("teacher-b").request
+        guest = self.context().request
+        card = self.card("external")
+        path = f"{CATALOG}/{card['id']}"
+        favorite = path + "/favorite"
+        self.assertEqual(guest.get("/api/calendar").status, 401)
+        self.assertEqual(guest.put(favorite, headers=EDIT).status, 401)
+        self.assertEqual(owner.put(favorite).status, 403)
+        self.assertEqual(self.context("admin").request.put(favorite, headers=EDIT).status, 404)
+        responses = self.concurrent_puts(ctx, favorite, [None, None], favorites=True)
+        self.assertEqual(responses, [(204, None), (204, None)])
+        self.assertTrue(owner.get(path).json()["favorite"])
+        self.assertFalse(peer.get(path).json()["favorite"])
+        actor = owner.get("/api/me").json()["id"]
+        self.assertEqual(peer.delete(favorite + "?owner_id=" + actor, headers=EDIT).status, 204)
+        with self.db.connect() as conn:
+            self.assertEqual(conn.execute(text("""
+                SELECT owner_id::text FROM hub.catalog_favorites WHERE card_id = :id
+            """), {"id": card["id"]}).scalars().all(), [actor])
+        self.assertFalse(self.db_state(card["id"]))
+        plan = self.plan(owner)
+        record = owner.put(path + "/participation", data=self.fields(plan, card), headers=EDIT).json()["id"]
+        for _ in range(2):
+            self.assertEqual(owner.delete(favorite, headers=EDIT).status, 204)
+        self.assertFalse(owner.get(path).json()["favorite"])
+        self.assert_projections(owner, plan, record, False)
+        self.assertEqual(owner.put(favorite, headers=EDIT).status, 204)
+        self.assertNotIn(record, peer.get("/api/calendar?owner_id=" + actor).text())
+        self.assertEqual(peer.get(PERSONAL + "/" + record).status, 404)
+        self.assertEqual(self.editor.put(path + "/publication", data={"published": False}, headers=EDIT).status, 200)
+        self.assertEqual(self.editor.patch(path, headers=EDIT, data={"title": "SYN-HIDDEN"}).status, 200)
+        self.assertEqual(owner.get(path).status, 404)
+        self.assertEqual(owner.put(favorite, headers=EDIT).status, 404)
+        self.assertEqual(owner.delete(favorite, headers=EDIT).status, 404)
+        self.assertNotIn(card["id"], owner.get(CATALOG).text())
+        history = owner.get("/api/calendar")
+        self.assertEqual(history.headers["cache-control"], "no-store")
+        entry = next(e for e in history.json() if e["id"] == record)
+        self.assertEqual((entry["title"], entry["available"]), (card["title"], False))
+        for value in (card["id"], card["source_url"], "SYN-HIDDEN"):
+            self.assertNotIn(value, history.text())
+        page = ctx.new_page()
+        page.goto("/calendar")
+        expect(page.get_by_text("Карточка недоступна", exact=True)).to_be_visible()
+        expect(page.locator('a[href^="/catalogs/"]')).to_have_count(0)
+        self.assertEqual(owner.put(PERSONAL + "/" + record + "/cancel", headers=EDIT,
+                                   data={"planning_version": 0}).status, 200)
+        self.assertNotIn(record, owner.get("/api/calendar").text())
+
+    def pending_route(self, page, held):
+        # Playwright emits the request event before dispatching the route callback.
+        deadline = time.monotonic() + 5
+        while not held and time.monotonic() < deadline:
+            page.wait_for_timeout(20)
+        self.assertTrue(held)
+        return held[0]
+
+    def test_favorite_slow_retry_and_withdrawal(self):
+        ctx = self.context("teacher-a")
+        card = self.card("internal")
+        path = CATALOG + "/" + card["id"]
+        endpoint = BASE + path + "/favorite"
+        page = ctx.new_page()
+        page.goto("/catalogs")
+        row = page.locator(".catalog-result").filter(has_text=card["title"])
+        button = row.get_by_role("button")
+        node = row.element_handle()
+        requests, held = [], []
+        page.on("request", lambda r: requests.append(r.url) if r.resource_type in ("document", "xhr") else None)
+        page.route(endpoint, lambda route: held.append(route), times=1)
+        with page.expect_request(endpoint):
+            button.click()
+        expect(button).to_be_disabled()
+        button.evaluate("b => b.click()")
+        self.assertEqual(requests, [endpoint])
+        self.pending_route(page, held).fulfill(status=503, json={"detail": "SYN-503"})
+        held.clear()
+        expect(row.get_by_role("alert")).to_contain_text("SYN-503")
+        expect(button).to_have_attribute("aria-pressed", "false")
+        page.route(BASE + CATALOG, lambda route: held.append(route), times=1)
+        with page.expect_request(BASE + CATALOG):
+            button.click()
+        expect(button).to_be_disabled()
+        self.assertTrue(node.evaluate("n => n.isConnected"))
+        self.pending_route(page, held).continue_()
+        expect(button).to_have_attribute("aria-pressed", "true")
+        self.assertTrue(node.evaluate("n => n.isConnected"))
+        self.assertEqual(requests, [endpoint, BASE + CATALOG] * 2)
+        page.get_by_role("button", name="Избранное", exact=True).click()
+        # A denied write must clear the old list and its count even if the next read fails.
+        self.assertEqual(self.editor.put(path + "/publication", headers=EDIT, data={"published": False}).status, 200)
+        page.route(BASE + CATALOG, lambda r: r.fulfill(status=503, json={"detail": "SYN-RETRY"}), times=1)
+        button.click()
+        expect(page.get_by_role("alert")).to_contain_text("SYN-RETRY")
+        expect(row).to_have_count(0)
+        expect(page.locator(".count")).to_have_count(0)
+        page.get_by_role("button", name="Повторить запрос").click()
+        expect(page.locator(".count")).to_contain_text("· 0")
+        expect(page.locator("main")).not_to_contain_text(card["title"])
+
+    def test_calendar_stale_response_after_cancel_and_switch(self):
+        ctx = self.context("teacher-a")
+        plan = self.plan(ctx.request)
+        card = self.card("internal")
+        path = CATALOG + "/" + card["id"]
+        self.assertEqual(ctx.request.put(path + "/favorite", headers=EDIT).status, 204)
+        record = ctx.request.put(path + "/participation", headers=EDIT, data=self.fields(plan, card)).json()["id"]
+        a, b = ctx.new_page(), ctx.new_page()
+        a.goto("/participations/" + record)
+        held = []
+        b.route(BASE + "/api/calendar", lambda r: held.append(r), times=1)
+        with b.expect_request(BASE + "/api/calendar"):
+            b.goto("/calendar")
+        expect(b.get_by_role("status")).to_be_visible()
+        route = self.pending_route(b, held)
+        held.clear()
+        old = route.fetch()
+        self.assertIn(record, old.text())
+        a.get_by_role("button", name="Отменить план").click()
+        expect(b.locator(".calendar-lists")).to_be_visible()
+        route.fulfill(response=old)
+        expect(b.locator(".agenda li")).to_have_count(0)
+        b.route(BASE + CATALOG, lambda r: held.append(r), times=1)
+        with b.expect_request(BASE + CATALOG):
+            b.goto("/catalogs?favorites=true")
+        expect(b.get_by_role("status")).to_be_visible()
+        route = self.pending_route(b, held)
+        held.clear()
+        old = route.fetch()
+        self.assertTrue(next(c for c in old.json()["items"] if c["id"] == card["id"])["favorite"])
+        a.get_by_role("button", name="Выйти").click()
+        a.get_by_role("button", name="Войти под профилем преподавателя Б").click()
+        expect(b.locator("#profile-name")).to_contain_text("SYN-PROFILE-B")
+        route.fulfill(response=old)
+        expect(b.locator(".count")).to_contain_text("· 0")
+        expect(b.locator(".catalog-result")).to_have_count(0)
+
+    def test_calendar_revocation_during_read(self):
+        ctx = self.context("teacher-a")
+        actor = ctx.request.get("/api/me").json()["id"]
+        plan = self.plan(ctx.request)
+        card = self.card("internal")
+        path = CATALOG + "/" + card["id"]
+        self.assertEqual(ctx.request.put(path + "/favorite", headers=EDIT).status, 204)
+        record = ctx.request.put(path + "/participation", headers=EDIT, data=self.fields(plan, card)).json()["id"]
+        page = ctx.new_page()
+        page.goto("/calendar")
+        expect(page.locator(".agenda")).to_contain_text(card["title"])
+        held = []
+        page.route(BASE + "/api/calendar", lambda r: held.append(r), times=1)
+        page.get_by_role("button", name="Обновить").click()
+        route = self.pending_route(page, held)
+        previous = route.fetch()
+        self.assertIn(record, previous.text())
+        try:
+            with self.db.begin() as conn:
+                conn.execute(text("UPDATE hub.profiles SET roles = '{supervisor}' WHERE id = :id"), {"id": actor})
+            self.assertFalse(ctx.request.get(path).json()["favorite"])
+            self.assertEqual(ctx.request.put(path + "/favorite", headers=EDIT).status, 404)
+            self.assertEqual(ctx.request.get("/api/calendar").json(), [])
+            page.evaluate("window.dispatchEvent(new Event('focus'))")
+            expect(page.get_by_role("heading", name="Раздел недоступен")).to_be_visible()
+            route.fulfill(response=previous)
+            expect(page.locator("main")).not_to_contain_text(card["title"])
+            expect(page.get_by_role("link", name="Календарь")).to_have_count(0)
+        finally:
+            with self.db.begin() as conn:
+                conn.execute(text("UPDATE hub.profiles SET roles = '{teacher}' WHERE id = :id"), {"id": actor})
+
+    def test_calendar_and_favorites_replace_initial_read(self):
+        ctx = self.context("teacher-a")
+        plan = self.plan(ctx.request)
+        card = self.card("internal")
+        path = CATALOG + "/" + card["id"]
+        self.assertEqual(ctx.request.put(path + "/favorite", headers=EDIT).status, 204)
+        self.assertEqual(ctx.request.put(path + "/participation", headers=EDIT,
+                                         data=self.fields(plan, card)).status, 200)
+        calendar, favorites = ctx.new_page(), ctx.new_page()
+        pending, saved = [], []
+        calendar.route(BASE + "/api/calendar", lambda r: pending.append(r), times=1)
+        favorites.route(BASE + CATALOG, lambda r: saved.append(r), times=1)
+        calendar.goto("/calendar")
+        favorites.goto("/catalogs?favorites=true")
+        old_calendar = self.pending_route(calendar, pending)
+        old_list = self.pending_route(favorites, saved)
+        active, listed = old_calendar.fetch(), old_list.fetch()
+        self.assertIn(card["id"], listed.text())
+        self.assertIn(card["title"], active.text())
+        self.assertEqual(self.editor.put(path + "/publication", headers=EDIT, data={"published": False}).status, 200)
+        calendar.get_by_role("button", name="Обновить").click()
+        favorites.evaluate("window.dispatchEvent(new Event('focus'))")
+        expect(calendar.get_by_text("Карточка недоступна", exact=True)).to_be_visible()
+        expect(favorites.locator(".count")).to_contain_text("· 0")
+        old_calendar.fulfill(response=active)
+        old_list.fulfill(response=listed)
+        expect(calendar.get_by_role("heading", name="Без даты")).to_have_count(0)
+        expect(favorites.locator("main")).not_to_contain_text(card["title"])
+
+    def test_favorite_withdrawal_preserves_other_editor_forms(self):
+        ctx = self.context("editor")
+        first, second = self.card("internal"), self.card("external")
+        edit, create, publish, listing, same = [ctx.new_page() for _ in range(5)]
+        edit.goto("/catalogs/" + first["id"])
+        edit.get_by_role("button", name="Редактировать").click()
+        create.goto("/catalogs/new")
+        same.goto("/catalogs/" + second["id"])
+        same.get_by_role("button", name="Редактировать").click()
+        for form in (edit, create, same):
+            form.get_by_label("Название", exact=True).fill("SYN-UNSAVED")
+        publish.goto("/catalogs/" + second["id"])
+        publish.get_by_role("button", name="Добавить в избранное", exact=True).click()
+        expect(publish.get_by_role("button", name="Убрать из избранного", exact=True)).to_be_visible()
+        listing.goto("/catalogs?favorites=true")
+        expect(listing.locator(".catalog-result")).to_have_count(1)
+        publish.get_by_role("button", name="Снять с публикации").click()
+        expect(listing.locator(".count")).to_contain_text("· 0")
+        for form in (edit, create, same):
+            expect(form.get_by_label("Название", exact=True)).to_have_value("SYN-UNSAVED")
+        same.get_by_role("button", name="Сохранить изменения").click()
+        expect(same.get_by_role("alert")).to_contain_text("Карточка изменилась")
+        expect(same.get_by_label("Название", exact=True)).to_have_value("SYN-UNSAVED")
+
+    def test_calendar_moscow_reschedule_and_cancel(self):
+        ctx = self.context("teacher-a")
+        plan = self.plan(ctx.request)
+        school = self.move_card(self.card("internal"), "2026-12-19")
+        forum = self.move_card(self.card("external"), "2026-12-28")
+        idea = self.card("internal")
+        self.editor.patch(f"{CATALOG}/{idea['id']}", headers=EDIT, data={"title": "Школа устного перевода"})
+        page = ctx.new_page()
+        page.clock.set_fixed_time("2026-12-18T21:00:00Z")
+        page.goto("/catalogs")
+        page.get_by_role("button", name="Добавить в избранное · " + school["title"]).click()
+        expect(page.get_by_role("button", name="Убрать из избранного · " + school["title"])).to_be_visible()
+        page.get_by_role("button", name="Добавить в избранное · Школа устного перевода").click()
+        expect(page.get_by_role("button", name="Убрать из избранного · Школа устного перевода")).to_be_visible()
+        page.get_by_role("button", name="Избранное", exact=True).click()
+        expect(page.locator(".catalog-result")).to_have_count(2)
+        self.capture_calendar(page, "favorites")
+        self.plan_from_card(page, school, plan, due_date="2026-12-22")
+        page.get_by_role("button", name="Убрать из избранного", exact=True).click()
+        expect(page.get_by_role("button", name="Добавить в избранное", exact=True)).to_be_visible()
+        self.plan_from_card(page, forum, plan, due_date="2026-12-29")
+        page.get_by_role("button", name="Выйти").click()
+        page.get_by_role("button", name="Войти как преподаватель", exact=True).click()
+        page.get_by_role("link", name="Возможности", exact=True).click()
+        page.get_by_role("button", name="Избранное", exact=True).click()
+        expect(page.locator(".catalog-result")).to_have_count(1)
+        expect(page.locator(".catalog-result")).to_contain_text("Школа устного перевода")
+        page.get_by_role("link", name="Календарь", exact=True).click()
+        agenda = page.locator(".agenda li")
+        expect(agenda).to_have_count(2)
+        expect(agenda.first).to_contain_text(school["title"])
+        expect(page.locator('[aria-current="date"] b')).to_have_text("19")
+        page.get_by_role("button", name="19 декабря, мероприятий 1").click()
+        expect(agenda).to_have_count(1)
+        page.get_by_role("button", name="Весь месяц").click()
+        self.move_card(school | {"ends_on": school["starts_on"]}, school["starts_on"])
+        moved = self.move_card(forum | {"ends_on": "2027-01-02"}, "2026-12-31")
+        page.get_by_role("button", name="Обновить").click()
+        expect(agenda.last).to_contain_text("Перенос")
+        expect(agenda.first.locator(".moved")).to_have_count(0)
+        expect(agenda.last.locator(".moved time")).to_have_attribute("datetime", "2026-12-28")
+        expect(agenda.last.locator("small time")).to_have_attribute("datetime", "2026-12-29")
+        self.capture_calendar(page, "calendar")
+        page.get_by_role("button", name="Следующий месяц").click()
+        expect(agenda).to_have_count(1)
+        expect(page.get_by_role("button", name="2 января, мероприятий 1")).to_be_visible()
+        expect(page.get_by_role("button", name="3 января, мероприятий 0", exact=True)).to_be_visible()
+        page.get_by_role("button", name="Сегодня").click()
+        expect(agenda.first).to_contain_text(school["title"])
+        page.get_by_role("button", name="Весь месяц").click()
+        page.set_viewport_size({"width": 390, "height": 844})
+        expect(page.locator(".month-grid")).to_be_hidden()
+        expect(agenda).to_have_count(2)
+        self.capture_calendar(page, "agenda")
+        page.get_by_label("Каталог", exact=True).select_option("external")
+        expect(agenda).to_have_count(1)
+        moved = self.move_card(moved, "2027-01-01")
+        page.get_by_role("button", name="Обновить").click()
+        expect(agenda).to_have_count(0)
+        page.get_by_role("button", name="Следующий месяц").click()
+        expect(agenda).to_have_count(1)
+        self.move_card(moved | {"catalog_kind": "internal", "ends_on": None}, None)
+        page.get_by_role("button", name="Обновить").click()
+        expect(agenda).to_have_count(0)
+        page.get_by_label("Каталог", exact=True).select_option("internal")
+        expect(page.get_by_role("heading", name="Без даты")).to_be_visible()
+        expect(agenda).to_have_count(1)
+        agenda.get_by_role("link").click()
+        page.get_by_role("button", name="Отменить план").click()
+        expect(page.get_by_text("План отменён", exact=True)).to_be_visible()
+        page.go_back()
+        expect(page.locator(".calendar-lists")).to_be_visible()
+        expect(agenda).to_have_count(0)
+
+    def capture_calendar(self, page, name):
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+        if directory := os.getenv("FTTC_CALENDAR_SCREENSHOTS"):
+            page.screenshot(path=Path(directory) / f"45-{name}.png", animations="disabled", full_page=True)
 
     def test_planning_history_scope_and_year_boundary(self):
         owner, peer, boss = [self.context(name).request for name in ("teacher-a", "teacher-b", "supervisor-a")]
