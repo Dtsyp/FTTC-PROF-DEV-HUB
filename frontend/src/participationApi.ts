@@ -1,4 +1,5 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import axios from 'axios';
+import { type Query, useMutation, useQuery } from '@tanstack/react-query';
 import type { components } from './schema';
 import { offline, assertCurrentSession, http, queryClient, readVisible } from './session';
 
@@ -7,8 +8,21 @@ type Plan = components['schemas']['ParticipationPlan'];
 type Planning = components['schemas']['Planning'];
 const key = ['participations'] as const;
 const changeKey = 'fttc-participation-change';
+
+function affected({ queryKey: [resource, view, , section] }: Query) {
+  return resource === 'participations' || (resource === 'plans' && view === 'detail')
+    || (resource === 'meetings' && section === 'plan');
+}
+
+async function refreshParticipation() {
+  // Invalidate alone would reuse an initial GET started before another tab's write.
+  await queryClient.cancelQueries({ predicate: affected });
+  assertCurrentSession();
+  await queryClient.invalidateQueries({ predicate: affected });
+}
+
 window.addEventListener('storage', event => {
-  if (event.key === changeKey) void queryClient.invalidateQueries({ queryKey: key });
+  if (event.key === changeKey) void refreshParticipation();
 });
 
 const detailKey = (id: string) => [...key, 'detail', id];
@@ -39,33 +53,39 @@ export function useParticipation(id: string) {
 
 type Change =
   | { action: 'plan'; cardId: string; fields: Planning }
+  | { action: 'cancel'; id: string; fields: components['schemas']['PlanVersion'] }
+  | { action: 'edit'; id: string; fields: components['schemas']['PlanningEdit'] }
+  | { action: 'replan'; id: string; cardId: string; fields: components['schemas']['Replanning'] }
   | { action: 'mark'; id: string; fields: components['schemas']['MarkChange'] };
 
 export function useParticipationChange() {
   return useMutation({
     mutationFn: async (change: Change) => {
       const url = change.action === 'plan' ? '/catalog-cards/' + change.cardId + '/participation'
-        : '/participations/' + change.id + '/mark';
+        : '/participations/' + change.id + '/' + change.action;
       const { data } = await http.put<Participation>(url, change.fields, { headers: { 'X-FTTC-Action': 'edit' } });
       return data;
     },
-    onSuccess: async item => {
-      void queryClient.invalidateQueries({ queryKey: ['plans'] });
-      await queryClient.cancelQueries({ queryKey: key });
+    onSuccess: async () => {
       assertCurrentSession();
-      queryClient.setQueryData(detailKey(item.id), item);
       // Other tabs re-read their own authorized projections. Only the signal is shared.
       try { if (!offline) localStorage.setItem(changeKey, crypto.randomUUID()); }
       catch { /* The plan can still be reloaded when localStorage is unavailable. */ }
-      await queryClient.invalidateQueries({ queryKey: key });
+      await refreshParticipation();
     },
-    onError: async (_error, change) => {
+    onError: async (error, change) => {
       assertCurrentSession();
-      await queryClient.invalidateQueries({ queryKey: key });
-      if (change.action === 'plan') {
+      if (axios.isAxiosError(error) && [403, 404].includes(error.response?.status ?? 0)) {
+        // The next read may also fail. Remove denied data before starting it.
+        await queryClient.resetQueries({ predicate: q => affected(q) || q.queryKey[0] === 'participation-plans'
+          || ('cardId' in change && q.queryKey[0] === 'catalogs' && q.queryKey[2] === change.cardId) });
+        return;
+      }
+      await refreshParticipation();
+      if (change.action === 'plan' || change.action === 'replan' || change.action === 'edit') {
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: ['participation-plans'] }),
-          queryClient.invalidateQueries({ queryKey: ['catalogs', 'card', change.cardId] }),
+          'cardId' in change && queryClient.invalidateQueries({ queryKey: ['catalogs', 'card', change.cardId] }),
         ]);
       }
     },

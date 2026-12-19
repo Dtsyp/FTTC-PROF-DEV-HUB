@@ -40,7 +40,7 @@ function refreshPlans() {
 
 window.addEventListener('storage', event => {
   // Only signal that the authorized projections must be fetched again.
-  if (event.key === changeKey || event.key === 'fttc-participation-change') void refreshPlans();
+  if (event.key === changeKey) void refreshPlans();
 });
 
 export function usePlanChange(id: string) {

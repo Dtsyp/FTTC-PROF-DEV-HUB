@@ -1,5 +1,6 @@
 """A teacher's plan and self-report share a stable identity across catalog revisions."""
 from datetime import date, datetime
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -20,7 +21,21 @@ class Planning(Input):
     card_version: int = Field(strict=True, ge=1)
 
 
+class PlanVersion(Input):
+    planning_version: int = Field(strict=True, ge=0)
+
+
+class PlanningEdit(PlanVersion):
+    track: str
+    due_date: date
+
+
+class Replanning(Planning, PlanVersion):
+    pass
+
+
 class MarkChange(Input):
+    planning_version: int = Field(default=0, strict=True, ge=0)
     marked: bool = Field(strict=True)
     version: int = Field(strict=True, ge=0)
 
@@ -31,7 +46,32 @@ class Mark(BaseModel):
     changed_at: datetime
 
 
+class PlanningEntry(BaseModel):
+    version: int
+    action: Literal["plan", "edit", "cancel", "replan"]
+    plan_id: UUID
+    start_year: int
+    track: str
+    track_name: str
+    kind: ActivityKind
+    due_date: date
+    card_version: int
+    changed_at: datetime
+
+
+class PublishedCard(BaseModel):
+    title: str
+    version: int
+    starts_on: date | None
+    ends_on: date | None
+    source_url: str
+
+
 class Participation(BaseModel):
+    active: bool
+    planning_version: int
+    planning_history: list[PlanningEntry]
+    current_card: PublishedCard | None
     id: UUID
     card_id: UUID
     plan_id: UUID
@@ -66,19 +106,43 @@ class ParticipationPlan(BaseModel):
 OWN = "p.owner_id = actor.id AND 'teacher' = ANY(actor.roles)"
 PERSONAL = f"""
     SELECT p.*, plan.start_year, t.name AS track_name,
+           CASE WHEN c.id IS NOT NULL THEN jsonb_build_object(
+               'version', c.version, 'title', c.title, 'starts_on', c.starts_on,
+               'ends_on', c.ends_on, 'source_url', c.source_url) END AS current_card,
+           ARRAY(SELECT to_jsonb(h) || jsonb_build_object('start_year', y.start_year, 'track_name', tr.name)
+                 FROM hub.planning_history h
+                 JOIN hub.plans y ON y.id = h.plan_id JOIN hub.tracks tr ON tr.code = h.track
+                 WHERE h.participation_id = p.id ORDER BY h.version) AS planning_history,
            ARRAY(SELECT jsonb_build_object('version', m.version, 'marked', m.marked, 'changed_at', m.changed_at)
                  FROM hub.participation_marks m WHERE m.participation_id = p.id ORDER BY m.version) AS history
-    FROM hub.current_participations p
+    FROM hub.participation_state p
+    LEFT JOIN hub.catalog_cards c ON c.id = p.card_id AND c.published
     JOIN hub.plans plan ON plan.id = p.plan_id
     JOIN hub.tracks t ON t.code = p.track
     CROSS JOIN actor WHERE {OWN}
 """
 
 
+BY_ID = PERSONAL + " AND p.id = :id"
+STALE = "План уже изменился. Проверьте личную запись."
+
+
 def check_selection(record, selection: Planning):
+    # The legacy PUT can only replay the original, never restore a cancelled plan.
+    if record["planning_version"] != 0:
+        raise HTTPException(409, STALE)
     if any(record[field] != getattr(selection, field) for field in ('plan_id', 'track', 'kind', 'due_date')):
         raise HTTPException(409, "Мероприятие уже запланировано с другими параметрами. Откройте личную запись.")
     return record
+
+
+def published_card(query: SessionQuery, card_id: UUID, card_version: int):
+    card = query.one("""
+        SELECT c.id, c.version FROM hub.catalog_cards c CROSS JOIN actor
+        WHERE c.id = :card AND c.published AND 'teacher' = ANY(actor.roles) FOR SHARE OF c
+    """, card=card_id)
+    if card["version"] != card_version:
+        raise HTTPException(409, "Карточка изменилась. Обновите её и проверьте срок.")
 
 
 def plan_card(query: SessionQuery, card_id: UUID, selection: Planning):
@@ -88,12 +152,7 @@ def plan_card(query: SessionQuery, card_id: UUID, selection: Planning):
     if existing:
         return check_selection(existing[0], selection)
     require_activity_track(query, selection.plan_id, selection.track)
-    card = query.one("""
-        SELECT c.id, c.version FROM hub.catalog_cards c CROSS JOIN actor
-        WHERE c.id = :card AND c.published AND 'teacher' = ANY(actor.roles) FOR SHARE OF c
-    """, card=card_id)
-    if card["version"] != selection.card_version:
-        raise HTTPException(409, "Карточка изменилась. Обновите её и проверьте срок.")
+    published_card(query, card_id, selection.card_version)
     query.rows("""
         INSERT INTO hub.catalog_participations (owner_id, plan_id, card_id, track, kind, due_date,
                                                title, catalog_kind, source_url, starts_on, ends_on, card_version)
@@ -106,6 +165,56 @@ def plan_card(query: SessionQuery, card_id: UUID, selection: Planning):
     """, card=card_id, **selection.model_dump())
     # Conflicting inserts into different plans can wait for each other in the unique index.
     return check_selection(query.one(by_card, card=card_id), selection)
+
+
+def locked_participation(query: SessionQuery, record_id: UUID, expected: int, target: UUID | None = None):
+    # Serialize with marks and track selection, including moves between two years.
+    first = query.one(f"""
+        SELECT p.id, p.plan_id FROM hub.participation_state p CROSS JOIN actor
+        WHERE p.id = :id AND {OWN}
+    """, id=record_id)
+    source = first["plan_id"]
+    for plan_id in sorted({source, target or source}):
+        annual_only(locked_plan(query, plan_id))
+    # A fresh statement after waiting rechecks both the session and the effective plan.
+    current = query.one(BY_ID, id=record_id)
+    if current["plan_id"] != source or current["planning_version"] != expected:
+        raise HTTPException(409, STALE)
+    return current
+
+
+def change_plan(query: SessionQuery, record_id: UUID, body: PlanVersion):
+    target = body.plan_id if isinstance(body, Replanning) else None
+    current = locked_participation(query, record_id, body.planning_version, target)
+    if current["marked"]:
+        raise HTTPException(409, "Участие уже отмечено. Если это ошибка, сначала снимите отметку.")
+    if current["active"] == isinstance(body, Replanning):
+        raise HTTPException(409, STALE)
+
+    choice = {key: current[key] for key in ("plan_id", "track", "kind", "due_date")}
+    choice["card_version"] = current["planned_card_version"]
+    if isinstance(body, Replanning):
+        action = "replan"
+        require_activity_track(query, body.plan_id, body.track)
+        published_card(query, current["card_id"], body.card_version)
+        choice.update(body.model_dump(exclude={"planning_version"}))
+    elif isinstance(body, PlanningEdit):
+        action = "edit"
+        require_activity_track(query, current["plan_id"], body.track)
+        if current["track"] == body.track and current["due_date"] == body.due_date:
+            return current
+        choice.update(track=body.track, due_date=body.due_date)
+    else:
+        action = "cancel"
+
+    query.one(f"""
+        INSERT INTO hub.planning_changes
+            (participation_id, owner_id, version, action, plan_id, track, kind, due_date, card_version)
+        SELECT p.id, actor.id, :version, :action, :plan_id, :track, :kind, :due_date, :card_version
+        FROM hub.catalog_participations p CROSS JOIN actor
+        WHERE p.id = :id AND {OWN} RETURNING participation_id AS id
+    """, id=record_id, version=body.planning_version + 1, action=action, **choice)
+    return query.one(BY_ID, id=record_id)
 
 
 def participation_router(engine: Engine | None) -> APIRouter:
@@ -132,14 +241,14 @@ def participation_router(engine: Engine | None) -> APIRouter:
         if card_id is not None:
             sql += " AND p.card_id = :card"
         if marked_only:
-            sql += " AND p.marked"
+            sql += " AND p.active AND p.marked"
         with session_query(engine, request) as query:
             return query.rows(sql, card=card_id)
 
     @router.get("/participations/{record_id}", response_model=Participation)
     def detail(record_id: UUID, request: Request):
         with session_query(engine, request) as query:
-            return query.one(PERSONAL + " AND p.id = :id", id=record_id)
+            return query.one(BY_ID, id=record_id)
 
     @router.put("/catalog-cards/{card_id}/participation", response_model=Participation,
                 dependencies=edit, openapi_extra=EDIT_HEADER)
@@ -147,17 +256,31 @@ def participation_router(engine: Engine | None) -> APIRouter:
         with session_query(engine, request) as query:
             return plan_card(query, card_id, body)
 
+    @router.put("/participations/{record_id}/cancel", response_model=Participation,
+                dependencies=edit, openapi_extra=EDIT_HEADER)
+    def cancel_participation(record_id: UUID, body: PlanVersion, request: Request):
+        with session_query(engine, request) as query:
+            return change_plan(query, record_id, body)
+
+    @router.put("/participations/{record_id}/edit", response_model=Participation,
+                dependencies=edit, openapi_extra=EDIT_HEADER)
+    def edit_participation(record_id: UUID, body: PlanningEdit, request: Request):
+        with session_query(engine, request) as query:
+            return change_plan(query, record_id, body)
+
+    @router.put("/participations/{record_id}/replan", response_model=Participation,
+                dependencies=edit, openapi_extra=EDIT_HEADER)
+    def replan_participation(record_id: UUID, body: Replanning, request: Request):
+        with session_query(engine, request) as query:
+            return change_plan(query, record_id, body)
+
     @router.put("/participations/{record_id}/mark", response_model=Participation,
                 dependencies=edit, openapi_extra=EDIT_HEADER)
     def set_mark(record_id: UUID, body: MarkChange, request: Request):
         with session_query(engine, request) as query:
-            query.one(f"""
-                SELECT plan.id FROM actor JOIN hub.catalog_participations p ON {OWN}
-                JOIN hub.plans plan ON plan.id = p.plan_id WHERE p.id = :id FOR UPDATE OF plan
-            """, id=record_id)
-            # A fresh READ COMMITTED statement sees the preceding holder's last mark.
-            by_id = PERSONAL + " AND p.id = :id"
-            current = query.one(by_id, id=record_id)
+            current = locked_participation(query, record_id, body.planning_version)
+            if not current["active"]:
+                raise HTTPException(409, "План отменён. Сначала запланируйте участие заново.")
             if current["marked"] == body.marked:
                 return current
             if current["version"] != body.version:
@@ -167,6 +290,6 @@ def participation_router(engine: Engine | None) -> APIRouter:
                 SELECT p.id, :version, :marked FROM hub.catalog_participations p CROSS JOIN actor
                 WHERE p.id = :id AND {OWN} RETURNING participation_id AS id
             """, id=record_id, version=body.version + 1, marked=body.marked)
-            return query.one(by_id, id=record_id)
+            return query.one(BY_ID, id=record_id)
 
     return router

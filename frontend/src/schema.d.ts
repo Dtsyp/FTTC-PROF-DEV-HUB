@@ -365,6 +365,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/participations/{record_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Cancel Participation */
+        put: operations["cancel_participation_api_participations__record_id__cancel_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/participations/{record_id}/edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Edit Participation */
+        put: operations["edit_participation_api_participations__record_id__edit_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/participations/{record_id}/replan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replan Participation */
+        put: operations["replan_participation_api_participations__record_id__replan_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/participations/{record_id}/mark": {
         parameters: {
             query?: never;
@@ -716,6 +767,11 @@ export interface components {
         };
         /** MarkChange */
         MarkChange: {
+            /**
+             * Planning Version
+             * @default 0
+             */
+            planning_version: number;
             /** Marked */
             marked: boolean;
             /** Version */
@@ -791,6 +847,13 @@ export interface components {
         };
         /** Participation */
         Participation: {
+            /** Active */
+            active: boolean;
+            /** Planning Version */
+            planning_version: number;
+            /** Planning History */
+            planning_history: components["schemas"]["PlanningEntry"][];
+            current_card: components["schemas"]["PublishedCard"] | null;
             /**
              * Id
              * Format: uuid
@@ -917,6 +980,11 @@ export interface components {
             /** Selected */
             selected: boolean;
         };
+        /** PlanVersion */
+        PlanVersion: {
+            /** Planning Version */
+            planning_version: number;
+        };
         /** Planning */
         Planning: {
             /**
@@ -938,6 +1006,56 @@ export interface components {
             due_date: string;
             /** Card Version */
             card_version: number;
+        };
+        /** PlanningEdit */
+        PlanningEdit: {
+            /** Planning Version */
+            planning_version: number;
+            /** Track */
+            track: string;
+            /**
+             * Due Date
+             * Format: date
+             */
+            due_date: string;
+        };
+        /** PlanningEntry */
+        PlanningEntry: {
+            /** Version */
+            version: number;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "plan" | "edit" | "cancel" | "replan";
+            /**
+             * Plan Id
+             * Format: uuid
+             */
+            plan_id: string;
+            /** Start Year */
+            start_year: number;
+            /** Track */
+            track: string;
+            /** Track Name */
+            track_name: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "training" | "event" | "project";
+            /**
+             * Due Date
+             * Format: date
+             */
+            due_date: string;
+            /** Card Version */
+            card_version: number;
+            /**
+             * Changed At
+             * Format: date-time
+             */
+            changed_at: string;
         };
         /** Profile */
         Profile: {
@@ -1008,6 +1126,43 @@ export interface components {
         Publication: {
             /** Published */
             published: boolean;
+        };
+        /** PublishedCard */
+        PublishedCard: {
+            /** Title */
+            title: string;
+            /** Version */
+            version: number;
+            /** Starts On */
+            starts_on: string | null;
+            /** Ends On */
+            ends_on: string | null;
+            /** Source Url */
+            source_url: string;
+        };
+        /** Replanning */
+        Replanning: {
+            /** Planning Version */
+            planning_version: number;
+            /**
+             * Plan Id
+             * Format: uuid
+             */
+            plan_id: string;
+            /** Track */
+            track: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "training" | "event" | "project";
+            /**
+             * Due Date
+             * Format: date
+             */
+            due_date: string;
+            /** Card Version */
+            card_version: number;
         };
         /** Result */
         Result: {
@@ -1776,6 +1931,117 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["Planning"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Participation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_participation_api_participations__record_id__cancel_put: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-FTTC-Action": "edit";
+            };
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanVersion"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Participation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_participation_api_participations__record_id__edit_put: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-FTTC-Action": "edit";
+            };
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanningEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Participation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replan_participation_api_participations__record_id__replan_put: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-FTTC-Action": "edit";
+            };
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Replanning"];
             };
         };
         responses: {

@@ -41,3 +41,23 @@ class PreviewTest(unittest.TestCase):
         page.reload()
         expect(page.locator(".progress")).to_contain_text("3 из 6")
         self.assertEqual(requests, [])
+
+    def test_offline_replanning(self):
+        browser = self.enterContext(sync_playwright()).chromium.launch()
+        self.addCleanup(browser.close)
+        page = browser.new_page(offline=True)
+        requests = []
+        page.on("request", lambda req: requests.append(req.url) if req.url.startswith("http") else None)
+        page.goto(Path("frontend/dist/FTTC-Cabinet.html").resolve().as_uri())
+        expect(page.locator(".progress")).to_contain_text("3 из 6")
+        page.get_by_role("link", name="Моё участие").click()
+        page.get_by_role("link", name="Обратная связь на занятиях по английскому").click()
+        page.get_by_role("button", name="Отменить план").click()
+        page.get_by_role("button", name="Запланировать снова").click()
+        page.get_by_label("Годовой ИПР", exact=True).select_option(index=1)
+        page.get_by_label("Трек", exact=True).select_option("learning")
+        page.get_by_label("Срок в ИПР", exact=True).fill("2027-01-20")
+        page.get_by_role("button", name="Запланировать", exact=True).click()
+        expect(page.locator(".participation-history")).to_contain_text("Запланировано повторно")
+        expect(page.locator(".participation-history li")).to_have_count(3)
+        self.assertEqual(requests, [])

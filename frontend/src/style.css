@@ -82,3 +82,8 @@ dd { margin: .3rem 0 0; font-size: 1rem; line-height: 1.55; overflow-wrap: anywh
 .meeting-meta { margin: .4rem 0 1rem; font-size: .9rem; color: #555f70; }
 .meeting-text dd { white-space: pre-wrap; }
 .meeting-text dd + dt { margin-top: .7rem; }
+
+.participation-actions { display: grid; gap: 1rem; overflow-wrap: anywhere; }
+.date-change { display: grid; gap: .3rem; padding: .9rem 1rem; background: #fff7e6; color: #684313; border-radius: 10px; font-size: .9rem; }
+.summary .date-change { margin-top: .8rem; }
+.participation-actions .hint { margin-top: 0; }

@@ -76,11 +76,16 @@ export const cards = [
 export function participation(plan: Plan, item: Schema['CatalogCard'], fields: Schema['Planning'],
                               completed = false): Schema['Participation'] {
   const at = item.starts_on + 'T12:00:00Z';
+  const planned = completed ? date(-30) + 'T12:00:00Z' : new Date().toISOString();
+  const track_name = plan.tracks.find(t => t.code === fields.track)!.name;
   return {
     ...fields, id: nextId(), card_id: item.id, title: item.title, start_year: plan.start_year!,
-    track_name: plan.tracks.find(t => t.code === fields.track)!.name,
+    track_name, active: true, planning_version: 0,
+    current_card: { ...item, source_url: item.source_url! },
+    planning_history: [{ ...fields, action: 'plan', start_year: plan.start_year!, track_name,
+      changed_at: planned, version: 0 }],
     catalog_kind: item.catalog_kind!, source_url: item.source_url!, starts_on: item.starts_on, ends_on: item.ends_on,
-    planned_at: completed ? date(-30) + 'T12:00:00Z' : new Date().toISOString(),
+    planned_at: planned,
     marked: completed, version: Number(completed),
     history: completed ? [{ version: 1, marked: true, changed_at: at }] : [],
   };

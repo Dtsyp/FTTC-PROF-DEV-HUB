@@ -64,6 +64,10 @@ class ParticipationTest(unittest.TestCase):
                     DELETE FROM hub.participation_marks WHERE participation_id IN
                         (SELECT id FROM hub.catalog_participations WHERE card_id = :card)
                 """), {"card": card})
+                conn.execute(text("""
+                    DELETE FROM hub.planning_changes WHERE participation_id IN
+                        (SELECT id FROM hub.catalog_participations WHERE card_id = :card)
+                """), {"card": card})
                 conn.execute(text("DELETE FROM hub.catalog_participations WHERE card_id = :card"), {"card": card})
                 conn.execute(text("DELETE FROM hub.catalog_cards WHERE id = :card"), {"card": card})
             for plan in self.plans:
@@ -141,8 +145,8 @@ class ParticipationTest(unittest.TestCase):
         cookie = context.cookies()[0]
         headers = EDIT | {"Content-Type": "application/json", "Cookie": f"{cookie['name']}={cookie['value']}"}
 
-        def put(body):
-            request = Request(BASE + path, method="PUT", headers=headers, data=json.dumps(body).encode())
+        def put(endpoint, body):
+            request = Request(BASE + endpoint, method="PUT", headers=headers, data=json.dumps(body).encode())
             try:
                 with urlopen(request, timeout=20) as reply:
                     return reply.status, json.load(reply)
@@ -153,7 +157,8 @@ class ParticipationTest(unittest.TestCase):
             with self.db.begin() as lock, self.db.connect() as observer:
                 lock.execute(text("LOCK TABLE hub.plans IN EXCLUSIVE MODE"))
                 pid = lock.scalar(text("SELECT pg_backend_pid()"))
-                futures = [pool.submit(put, body) for body in bodies]
+                paths = [path] * len(bodies) if isinstance(path, str) else path
+                futures = [pool.submit(put, url, body) for url, body in zip(paths, bodies, strict=True)]
                 # Count actual application backends queued behind this transaction before releasing it.
                 deadline = time.monotonic() + 10
                 while observer.scalar(text("""
@@ -342,7 +347,7 @@ class ParticipationTest(unittest.TestCase):
             page.get_by_role("button", name=mark_button, exact=True).click()
         self.assertEqual(first_mark.value.status, 200)
         self.assertEqual(len(held), 1)
-        self.assertEqual(held[0].request.post_data_json, {"version": 0, "marked": True})
+        self.assertEqual(held[0].request.post_data_json, {"version": 0, "marked": True, "planning_version": 0})
         with second.expect_response(mark_api) as repeat:
             held[0].continue_()
         self.assertEqual(repeat.value.status, 200)
@@ -360,7 +365,8 @@ class ParticipationTest(unittest.TestCase):
         page.get_by_role("link", name="Портфолио", exact=True).click()
         portfolio_title = page.get_by_role("link", name=external["title"], exact=True)
         expect(portfolio_title).to_be_visible()
-        expect(page.get_by_text(re.compile(BASIS, re.I), exact=True)).to_be_visible()
+        expect(page.get_by_role("listitem").filter(has=portfolio_title)
+               .get_by_text(re.compile(BASIS, re.I), exact=True)).to_be_visible()
         self.screenshot(page, "portfolio")
 
         internal_id = self.plan_from_card(page, internal, plan)
@@ -421,3 +427,342 @@ class ParticipationTest(unittest.TestCase):
         page.goto("/?plan=" + plan)
         expect(activity).to_contain_text("Запланировано")
         expect(activity.get_by_role("button", name="Отметить результат")).to_have_count(0)
+
+    def move_card(self, card, date):
+        fields = {key: card[key] for key in ("title", "catalog_kind", "source_url", "ends_on")}
+        reply = self.editor.put(f"{CATALOG}/{card['id']}?version={card['version']}", headers=EDIT,
+                                data=fields | {"starts_on": date})
+        self.assertEqual(reply.status, 200, reply.text())
+        return reply.json()
+
+    def test_planning_history_scope_and_year_boundary(self):
+        owner, peer, boss = [self.context(name).request for name in ("teacher-a", "teacher-b", "supervisor-a")]
+        self.setup_supervision(owner.get("/api/me").json()["id"], boss.get("/api/me").json()["id"])
+        old, new = self.plan(owner), self.plan(owner, self.year + 1)
+        foreign = self.plan(peer)
+        august, september = f"{self.year + 1}-08-31", f"{self.year + 1}-09-01"
+        for kind in TITLES:
+            with self.subTest(kind=kind):
+                card = self.move_card(self.card(kind), august)
+                url = f"{CATALOG}/{card['id']}"
+                initial = self.fields(old, card) | {"due_date": august}
+                first = owner.put(url + "/participation", headers=EDIT, data=initial).json()
+                record = first["id"]
+                path = f"{PERSONAL}/{record}"
+                child = f"/api/plans/{old}/activities/{record}"
+                moved = self.move_card(card, september)
+                saved = owner.get(path).json()
+                self.assertEqual((saved["plan_id"], saved["due_date"], saved["starts_on"],
+                                  saved["current_card"]["starts_on"]), (old, august, august, september))
+                cancel = {"planning_version": 0}
+                edit = cancel | {"track": "learning", "due_date": september}
+                replan = self.fields(new, moved) | {"planning_version": 2, "due_date": september}
+                for command, body in (("/cancel", cancel), ("/edit", edit), ("/replan", replan)):
+                    for outsider in (peer, boss, self.editor):
+                        self.assertEqual(outsider.put(path + command, headers=EDIT, data=body).status, 404)
+                    self.assertEqual(owner.put(path + command, data=body).status, 403)
+                self.assertEqual(owner.put(path + "/edit", headers=EDIT, data=edit | {"track": "extra_2"}).status, 409)
+                changed = owner.put(path + "/edit", headers=EDIT, data=edit).json()
+                self.assertEqual((changed["plan_id"], changed["track"], changed["due_date"], changed["version"]),
+                                 (old, "learning", september, 0))
+                self.assertEqual(owner.put(path + "/cancel", headers=EDIT, data=cancel).status, 409)
+                self.editor.put(url + "/publication", headers=EDIT, data={"published": False})
+                saved = owner.get(path).json()
+                self.assertIsNone(saved["current_card"])
+                self.assertTrue(saved["active"])
+                self.assertEqual(boss.get(child).json()["due_date"], september)
+                cancel = {"planning_version": 1}
+                self.assertFalse(owner.put(path + "/cancel", headers=EDIT, data=cancel).json()["active"])
+                self.assertEqual(owner.put(url + "/participation", headers=EDIT, data=initial).status, 409)
+                self.assertEqual(owner.put(path + "/replan", headers=EDIT, data=replan).status, 404)
+                self.assertEqual(owner.put(path + "/mark", headers=EDIT,
+                                           data={"marked": True, "version": 0, "planning_version": 2}).status, 409)
+                for reader in (owner, boss):
+                    self.assertEqual(reader.get(child).status, 404)
+                    self.assertEqual(reader.get("/api/plans/" + old).json()["activities"], [])
+                published = self.editor.put(url + "/publication", headers=EDIT, data={"published": True}).json()
+                self.assertEqual(owner.put(path + "/replan", headers=EDIT, data=replan).status, 409)
+                replan["card_version"] = published["version"]
+                for override, status in (({"plan_id": foreign}, 404), ({"track": "extra_2"}, 409),
+                                         ({"owner_id": first["id"]}, 422)):
+                    self.assertEqual(owner.put(path + "/replan", headers=EDIT, data=replan | override).status, status)
+                again = owner.put(path + "/replan", headers=EDIT, data=replan).json()
+                self.assertEqual((again["id"], again["plan_id"], again["starts_on"], again["card_version"]),
+                                 (record, new, august, card["version"]))
+                self.assertEqual([h["action"] for h in again["planning_history"]], ["plan", "edit", "cancel", "replan"])
+                self.assertEqual(again["planning_history"][0]["due_date"], august)
+                self.assertEqual(owner.put(path + "/mark", headers=EDIT, data={"version": 0, "marked": True}).status, 409)
+                self.assertEqual(owner.put(path + "/cancel", headers=EDIT, data=cancel).status, 409)
+                self.assertEqual(owner.put(path + "/replan", headers=EDIT, data=replan).status, 409)
+                self.assertEqual(owner.get(child).status, 404)
+                self.assertEqual(sum(a["id"] == record for a in boss.get("/api/plans/" + new).json()["activities"]), 1)
+                self.assertNotIn(record, [r["id"] for r in owner.get(PERSONAL + "?marked_only=true").json()])
+
+    def test_cancel_vs_mark_after_move(self):
+        context = self.context("teacher-a")
+        owner = context.request
+        old, new = self.plan(owner), self.plan(owner, self.year + 1)
+        card = self.card("external")
+        first = owner.put(f"{CATALOG}/{card['id']}/participation", headers=EDIT, data=self.fields(old, card)).json()
+        path = PERSONAL + "/" + first["id"]
+        self.assertEqual(owner.put(path + "/cancel", headers=EDIT, data={"planning_version": 0}).status, 200)
+        self.assertEqual(owner.put(f"/api/plans/{old}/tracks", headers=EDIT, data={"extra_tracks": ["extra_2"]}).status, 204)
+        replan = self.fields(new, card) | {"planning_version": 1}
+        self.assertEqual(owner.put(path + "/replan", headers=EDIT, data=replan).status, 200)
+        cancel = {"planning_version": 2}
+        mark = cancel | {"marked": True, "version": 0}
+        replies = self.concurrent_puts(context, [path + "/cancel", path + "/mark"], [cancel, mark])
+        self.assertCountEqual([status for status, _ in replies], [200, 409])
+        saved = owner.get(path).json()
+        self.assertEqual(saved["active"], saved["marked"])
+        self.assertEqual(len(saved["history"]), int(saved["marked"]))
+        self.assertEqual(len(owner.get("/api/plans/" + new).json()["activities"]), int(saved["marked"]))
+        if not saved["active"]:
+            owner.put(path + "/replan", headers=EDIT, data=replan | {"planning_version": 3})
+            cancel = {"planning_version": 4}
+            owner.put(path + "/mark", headers=EDIT, data=mark | cancel)
+        self.assertEqual(owner.put(path + "/cancel", headers=EDIT, data=cancel).status, 409)
+        self.assertEqual(owner.put(path + "/edit", headers=EDIT,
+                                   data=cancel | {"track": "learning", "due_date": DATE}).status, 409)
+        self.assert_projections(owner, new, first["id"], True)
+        owner.put(path + "/mark", headers=EDIT, data=cancel | {"version": 1, "marked": False})
+        result = owner.put(path + "/cancel", headers=EDIT, data=cancel).json()
+        self.assertEqual([item["marked"] for item in result["history"]], [True, False])
+        self.assertFalse(result["active"])
+
+    def capture_planning(self, page, name):
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+        if directory := os.getenv("FTTC_PARTICIPATION_SCREENSHOTS"):
+            page.evaluate("window.scrollTo(0, 0)")
+            page.screenshot(path=Path(directory) / f"44-{name}.png", full_page=True, animations="disabled")
+
+    def test_browser_two_tabs_cancel_retry_and_replan(self):
+        ctx = self.context("teacher-a")
+        plan = self.plan(ctx.request)
+        for kind in TITLES:
+            with self.subTest(kind=kind):
+                card = self.move_card(self.card(kind), f"{self.year + 1}-08-31")
+                card_url = "/catalogs/" + card["id"]
+                put = BASE + CATALOG + "/" + card["id"] + "/participation"
+                a, b = ctx.new_page(), ctx.new_page()
+                for page in (a, b):
+                    page.goto(card_url)
+                    page.get_by_label("Годовой ИПР", exact=True).select_option(plan)
+                    page.get_by_label("Трек", exact=True).select_option("extra_1")
+                    page.get_by_label("Вид активности", exact=True).select_option("event")
+                    page.get_by_label("Срок в ИПР", exact=True).fill(card["starts_on"])
+                delayed = []
+                b.route(put, lambda route: delayed.append(route))
+                with b.expect_request(put):
+                    b.get_by_role("button", name="Запланировать", exact=True).click()
+                with a.expect_response(put) as response:
+                    a.get_by_role("button", name="Запланировать", exact=True).click()
+                record = response.value.json()["id"]
+                path = "/participations/" + record
+                expect(a.get_by_text("Запланировано", exact=True)).to_be_visible()
+                overview = ctx.new_page()
+                overview.goto("/")
+                expect(overview.locator(".progress")).to_contain_text("0 из 1")
+                cabinet = ctx.new_page()
+                cabinet.goto("/participations")
+                entry = cabinet.get_by_role("link", name=card["title"], exact=True).element_handle()
+                link = a.get_by_role("link", name="Открыть личную запись")
+                self.assertEqual(link.get_attribute("href"), path)
+                if kind == "external":
+                    link.click()
+                cancel = a.get_by_role("button", name="Отменить план", exact=True)
+                cancel_url = BASE + "/api" + path + "/cancel"
+                # An HTTP error must leave a retryable action and the same document.
+                a.evaluate("window.sameDocument = true")
+                a.route(cancel_url, lambda route: route.fulfill(status=503, body="{}"), times=1)
+                cancel.click()
+                expect(a.get_by_role("alert")).to_contain_text("Сервер не подтвердил")
+                slow = []
+                a.route(cancel_url, lambda route: slow.append(route))
+                with a.expect_request(cancel_url):
+                    cancel.click()
+                expect(cancel).to_be_disabled()
+                expect(a.get_by_text("Запланировано", exact=True)).to_be_visible()
+                slow[0].continue_()
+                expect(a.get_by_text("План отменён", exact=True)).to_be_visible()
+                self.assertTrue(a.evaluate("window.sameDocument"))
+                expect(cabinet.get_by_role("listitem").filter(has_text=card["title"]).get_by_text("План отменён", exact=True)).to_be_visible()
+                self.assertTrue(entry.evaluate("node => node.isConnected"))
+                expect(overview.locator(".progress")).to_contain_text("0 из 0")
+                with b.expect_response(put) as stale:
+                    delayed[0].continue_()
+                self.assertEqual(stale.value.status, 409)
+                expect(b.get_by_text("План отменён", exact=True)).to_be_visible()
+                self.assertEqual(ctx.request.get("/api/plans/" + plan).json()["activities"], [])
+                self.assertEqual(len(ctx.request.get("/api" + path).json()["planning_history"]), 2)
+                for tab in (b, overview, cabinet):
+                    tab.close()
+                a.get_by_role("button", name="Выйти", exact=True).click()
+                a.get_by_role("button", name="Войти как преподаватель", exact=True).click()
+                expect(a.locator("#profile-name")).to_contain_text("SYN-PROFILE-A")
+                a.goto(path if kind == "internal" else card_url)
+                a.get_by_role("button", name="Запланировать снова").click()
+                year = a.get_by_label("Годовой ИПР", exact=True)
+                expect(year).to_have_value("")
+                year.select_option(plan)
+                track = a.get_by_label("Трек", exact=True)
+                expect(track).to_have_value("")
+                track.select_option("learning")
+                due = a.get_by_label("Срок в ИПР", exact=True)
+                expect(due).to_have_value("")
+                due.fill(card["starts_on"])
+                a.get_by_role("button", name="Запланировать", exact=True).click()
+                expect(a.get_by_text("Запланировано", exact=True)).to_be_visible()
+                rows = ctx.request.get("/api/plans/" + plan).json()["activities"]
+                self.assertEqual([r["id"] for r in rows], [record])
+                moved = self.move_card(card, f"{self.year + 1}-09-01")
+                a.goto(path)
+                expect(a.locator(".date-change")).to_contain_text(card["starts_on"])
+                expect(a.locator(".date-change time").last).to_have_attribute("datetime", moved["starts_on"])
+                self.capture_planning(a, kind + "-desktop")
+                a.set_viewport_size({"width": 390, "height": 844})
+                a.get_by_role("button", name="Изменить срок в ИПР").click()
+                expect(due).to_have_value(card["starts_on"])
+                due.fill(moved["starts_on"])
+                track.select_option("extra_1")
+                self.capture_planning(a, kind + "-mobile")
+                a.get_by_role("button", name="Сохранить изменения").click()
+                expect(a.locator(".participation-history")).to_contain_text("План изменён")
+                updated = ctx.request.get("/api" + path).json()
+                self.assertEqual((updated["plan_id"], updated["track"], updated["due_date"]),
+                                 (plan, "extra_1", moved["starts_on"]))
+                a.unroute(cancel_url)
+                a.get_by_role("button", name="Отменить план").click()
+                expect(a.get_by_text("План отменён", exact=True)).to_be_visible()
+                a.close()
+
+    def test_browser_revoked_while_response_in_flight(self):
+        ctx = self.context("teacher-a")
+        owner = ctx.request
+        plan = self.plan(owner)
+        card = self.card("internal")
+        record = owner.put(f"{CATALOG}/{card['id']}/participation", headers=EDIT,
+                           data=self.fields(plan, card)).json()["id"]
+        page = ctx.new_page()
+        page.goto("/participations/" + record)
+        held = []
+        endpoint = BASE + PERSONAL + "/" + record + "/cancel"
+        page.route(endpoint, lambda route: held.append(route))
+        with page.expect_request(endpoint):
+            page.get_by_role("button", name="Отменить план").click()
+        expect(page.get_by_role("button", name="Отменить план")).to_be_disabled()
+        route = held[0]
+        response = route.fetch()
+        user = owner.get("/api/me").json()["id"]
+        try:
+            with self.db.begin() as conn:
+                conn.execute(text("UPDATE hub.profiles SET roles = '{supervisor}' WHERE id = :id"), {"id": user})
+            self.assertEqual(owner.get(PERSONAL + "/" + record).status, 404)
+            self.assertEqual(response.status, 200)
+            with page.expect_response(BASE + PERSONAL + "/" + record) as denied:
+                route.fulfill(response=response)
+            self.assertEqual(denied.value.status, 404)
+            expect(page.get_by_role("heading", name="Личная запись недоступна")).to_be_visible()
+            expect(page.locator("main")).not_to_contain_text(card["title"])
+        finally:
+            with self.db.begin() as conn:
+                conn.execute(text("UPDATE hub.profiles SET roles = '{teacher}' WHERE id = :id"), {"id": user})
+        page.reload()
+        expect(page.get_by_role("heading", name=card["title"])).to_be_visible()
+        page.get_by_role("link", name="Моё участие", exact=True).click()
+        expect(page.get_by_role("heading", name="Моё участие")).to_be_visible()
+        page.get_by_role("button", name="Выйти", exact=True).click()
+        page.get_by_role("button", name="Войти под профилем преподавателя Б").click()
+        expect(page.locator("#profile-name")).to_contain_text("SYN-PROFILE-B")
+        page.go_back()
+        expect(page.get_by_role("heading", name="Личная запись недоступна")).to_be_visible()
+        expect(page.locator("main")).not_to_contain_text(card["title"])
+        page.goto("/participations/" + record)
+        expect(page.get_by_role("heading", name="Личная запись недоступна")).to_be_visible()
+
+    def test_storage_signal_supersedes_initial_read(self):
+        ctx = self.context("teacher-a")
+        plan = self.plan(ctx.request)
+        card = self.card("internal")
+        record = ctx.request.put(f"{CATALOG}/{card['id']}/participation", headers=EDIT,
+                                 data=self.fields(plan, card)).json()["id"]
+        a, b = ctx.new_page(), ctx.new_page()
+        path = "/participations/" + record
+        a.goto(path)
+        held = []
+        b.route(BASE + "/api" + path, lambda route: held.append(route), times=1)
+        with b.expect_request(BASE + "/api" + path):
+            b.goto(path)
+        deadline = time.monotonic() + 5
+        while not held and time.monotonic() < deadline:
+            b.wait_for_timeout(20)
+        self.assertTrue(held)
+        cached = held[0].fetch()
+        self.assertTrue(cached.json()["active"])
+        a.get_by_role("button", name="Отменить план").click()
+        expect(a.get_by_text("План отменён", exact=True)).to_be_visible()
+        expect(b.get_by_text("План отменён", exact=True)).to_be_visible()
+        held[0].fulfill(response=cached)
+        expect(b.get_by_role("button", name="Запланировать снова")).to_be_visible()
+        expect(b.get_by_role("button", name="Отметить участие")).to_have_count(0)
+
+    def test_denied_write_then_failed_read_drops_private_data(self):
+        ctx = self.context("teacher-a")
+        plan = self.plan(ctx.request)
+        card = self.card("external")
+        record = ctx.request.put(f"{CATALOG}/{card['id']}/participation", headers=EDIT,
+                                 data=self.fields(plan, card)).json()["id"]
+        page = ctx.new_page()
+        path = "/participations/" + record
+        page.goto(path)
+        expect(page.get_by_role("heading", name=card["title"])).to_be_visible()
+        page.route(BASE + "/api" + path, lambda r: r.fulfill(status=503, body="{}"))
+        page.route(BASE + "/api" + path + "/cancel", lambda r: r.fulfill(status=404, body="{}"))
+        page.get_by_role("button", name="Отменить план").click()
+        expect(page.get_by_role("alert")).to_be_visible()
+        expect(page.locator("main")).not_to_contain_text(card["title"])
+        expect(page.get_by_role("button", name="Отменить план")).to_have_count(0)
+
+    def test_create_plan_link_and_unpublished_card(self):
+        ctx = self.context("teacher-b")
+        card = self.card("internal")
+        page = ctx.new_page()
+        page.goto("/catalogs/" + card["id"])
+        page.get_by_role("link", name="создайте годовой ИПР").click()
+        expect(page.get_by_label("Год начала")).to_be_visible()
+        plan = self.plan(ctx.request)
+        record = self.plan_from_card(page, card, plan)
+        self.editor.put(f"{CATALOG}/{card['id']}/publication", headers=EDIT, data={"published": False})
+        page.goto("/participations/" + record)
+        expect(page.get_by_text("Карточка снята с публикации", exact=False)).to_be_visible()
+        expect(page.get_by_text("Запланировано", exact=True)).to_be_visible()
+        page.get_by_role("button", name="Отменить план").click()
+        expect(page.get_by_text("План отменён", exact=True)).to_be_visible()
+        expect(page.get_by_role("button", name="Запланировать снова")).to_have_count(0)
+
+    def test_supervisor_comparison_after_cancel_and_replan(self):
+        ctx = self.context("teacher-a")
+        boss = self.context("supervisor-a")
+        employee = ctx.request.get("/api/me").json()["id"]
+        self.setup_supervision(employee, boss.request.get("/api/me").json()["id"])
+        plan = self.plan(ctx.request)
+        card = self.card("internal")
+        body = self.fields(plan, card)
+        record = ctx.request.put(f"{CATALOG}/{card['id']}/participation", headers=EDIT, data=body).json()["id"]
+        page = boss.new_page()
+        page.goto(f"/meetings?employee={employee}&plan={plan}")
+        row = page.get_by_role("row").filter(has_text=card["title"])
+        expect(row).to_contain_text("Без результата")
+        refresh = page.get_by_role("button", name="Обновить сравнение")
+        path = PERSONAL + "/" + record
+        self.assertEqual(ctx.request.put(path + "/cancel", headers=EDIT, data={"planning_version": 0}).status, 200)
+        refresh.click()
+        expect(page.get_by_text("В этом ИПР пока нет запланированных активностей.")).to_be_visible()
+        expect(row).to_have_count(0)
+        choice = body | {"planning_version": 1, "due_date": f"{self.year}-11-01"}
+        self.assertEqual(ctx.request.put(path + "/replan", headers=EDIT, data=choice).status, 200)
+        refresh.click()
+        expect(row).to_have_count(1)
+        expect(row.locator("time")).to_have_attribute("datetime", choice["due_date"])
+        expect(row).to_contain_text("Без результата")
+        self.capture_planning(page, "comparison")
