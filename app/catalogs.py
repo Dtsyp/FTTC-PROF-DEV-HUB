@@ -58,6 +58,7 @@ class CatalogCard(CardTitle):
     ends_on: date | None
     source_url: str | None
     published: bool
+    favorite: bool
     time_group: Literal["current", "past", "unknown"]
     can_edit: bool
 
@@ -68,12 +69,15 @@ class CatalogList(BaseModel):
 
 
 VIEWER = """
-    SELECT actor.id, (editor.profile_id IS NOT NULL) AS can_edit FROM actor
+    SELECT actor.id, 'teacher' = ANY(actor.roles) AS teacher, (editor.profile_id IS NOT NULL) AS can_edit FROM actor
     LEFT JOIN hub.catalog_editors editor ON editor.profile_id = actor.id
 """
 CARD_COLUMNS = """
     item.id, item.title, item.catalog_kind, item.starts_on, item.ends_on, item.source_url,
     item.published, item.version, viewer.can_edit,
+    item.published AND viewer.teacher AND EXISTS (
+        SELECT FROM hub.catalog_favorites f WHERE f.owner_id = viewer.id AND f.card_id = item.id
+    ) AS favorite,
     CASE WHEN item.starts_on IS NULL THEN 'unknown'
          WHEN coalesce(item.ends_on, item.starts_on) < (now() AT TIME ZONE 'Europe/Moscow')::date
              THEN 'past'
@@ -120,6 +124,38 @@ def catalog_router(engine: Engine | None) -> APIRouter:
     def get_card(object_id: UUID, request: Request):
         with session_query(engine, request) as query:
             return query.one(DETAIL, id=object_id)
+
+    def favorite(query: SessionQuery, card_id: UUID, save: bool):
+        # Publication cannot change between verification and write. Resolve the
+        # actor again after any wait, including for an idempotent replay.
+        query.one("""
+            SELECT c.id FROM hub.catalog_cards c CROSS JOIN actor
+            WHERE c.id = :card AND c.published AND 'teacher' = ANY(actor.roles)
+            FOR SHARE OF c
+        """, card=card_id)
+        if save:
+            query.rows("""
+                INSERT INTO hub.catalog_favorites (owner_id, card_id)
+                SELECT actor.id, :card FROM actor WHERE 'teacher' = ANY(actor.roles)
+                ON CONFLICT DO NOTHING RETURNING card_id AS id
+            """, card=card_id)
+        else:
+            query.rows("""
+                DELETE FROM hub.catalog_favorites f USING actor
+                WHERE f.card_id = :card AND f.owner_id = actor.id AND 'teacher' = ANY(actor.roles)
+                RETURNING f.card_id AS id
+            """, card=card_id)
+        query.one("SELECT id FROM actor WHERE 'teacher' = ANY(roles)")
+
+    @router.put("/{object_id}/favorite", status_code=204, dependencies=edit, openapi_extra=EDIT_HEADER)
+    def save_favorite(object_id: UUID, request: Request):
+        with session_query(engine, request) as query:
+            favorite(query, object_id, True)
+
+    @router.delete("/{object_id}/favorite", status_code=204, dependencies=edit, openapi_extra=EDIT_HEADER)
+    def remove_favorite(object_id: UUID, request: Request):
+        with session_query(engine, request) as query:
+            favorite(query, object_id, False)
 
     @router.post("", response_model=CatalogCard, status_code=201, dependencies=edit, openapi_extra=EDIT_HEADER)
     def create_card(body: CatalogFields, request: Request):

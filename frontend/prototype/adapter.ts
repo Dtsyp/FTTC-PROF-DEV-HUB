@@ -10,6 +10,7 @@ import {
 type Schema = components['schemas'];
 type Plan = Schema['AnnualPlan'];
 type Role = 'teacher' | 'supervisor';
+const favorites = new Set<string>();
 const receipts = new Map<string, string>();
 const list = <T>(items: T[]) => ({ items, total: items.length });
 const selected = (plan: Plan) => plan.tracks.filter(track => track.selected);
@@ -140,11 +141,26 @@ function adapterFor(role: Role): AxiosAdapter {
       return reply(visible.filter(p => selected(p).length > 1).map(p =>
         ({ id: p.id, start_year: p.start_year, tracks: selected(p).map(({ code, name }) => ({ code, name })) })));
     }
+    if (resource === 'calendar' && teaching && read) {
+      return reply(records.filter(r => r.active).map<Schema['CalendarEntry']>(r => {
+        const card = cards.find(c => c.id === r.card_id && c.published);
+        const event = card ?? r;
+        return { id: r.id, title: event.title, catalog_kind: event.catalog_kind!, marked: r.marked,
+          starts_on: event.starts_on, ends_on: event.ends_on, available: !!card, due_date: r.due_date,
+          original_start: r.starts_on, original_end: r.ends_on };
+      }));
+    }
     if (resource === 'catalog-cards') {
-      if (read && !id) return reply({ items: cards, can_edit: false });
+      const view = (c: Schema['CatalogCard']) => ({ ...c, favorite: teaching && c.published && favorites.has(c.id) });
+      if (read && !id) return reply({ items: cards.filter(c => c.published).map(view), can_edit: false });
       const card = cards.find(c => c.id === id);
-      if (!card) fail();
-      if (read) return reply(card);
+      if (!card?.published) fail();
+      if (read) return reply(view(card));
+      if (teaching && sub === 'favorite' && (method === 'put' || method === 'delete')) {
+        if (method === 'put') favorites.add(id);
+        else favorites.delete(id);
+        return reply(null, 204);
+      }
       if (teaching && sub === 'participation' && method === 'put') {
         const body: Schema['Planning'] = fields;
         const plan = visible.find(p => p.id === body.plan_id);

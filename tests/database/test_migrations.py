@@ -127,6 +127,7 @@ class MigrationTest(unittest.TestCase):
             "DELETE FROM hub.planning_changes",
             "INSERT INTO hub.planning_changes (changed_at) VALUES (now())",
             "INSERT INTO hub.participation_marks (changed_at) VALUES (now())",
+            "UPDATE hub.catalog_favorites SET card_id = card_id",
             "UPDATE hub.catalog_cards SET id = id",
             "INSERT INTO hub.catalog_cards (id, title) VALUES (gen_random_uuid(), 'SYN')",
             "INSERT INTO hub.catalog_cards (published, title) VALUES (true, 'SYN')",
@@ -252,6 +253,18 @@ class MigrationTest(unittest.TestCase):
                                           {"id": manual.id}))
             conn.execute(text("UPDATE hub.plan_activities SET description = 'SYN-DESC' WHERE id = :id"),
                          {"id": manual.id})
+        # Rolling back a populated #45 installation must preserve every bookmark.
+        with app.begin() as conn:
+            conn.execute(text("INSERT INTO hub.catalog_favorites VALUES (:owner, :card)"), params)
+        failed = subprocess.run([sys.executable, "-m", "alembic", "downgrade", "-1"],
+                                capture_output=True, text=True)
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn("Downgrade would discard catalog favorites", failed.stderr)
+        alembic("current", "--check-heads")
+        with app.begin() as conn:
+            self.assertEqual(conn.execute(text("""
+                DELETE FROM hub.catalog_favorites WHERE owner_id = :owner RETURNING card_id
+            """), params).one(), (card,))
         # 0009 data including descriptions, catalog snapshots and marks survives both directions.
         alembic("downgrade", "0009_activity_description")
         alembic("upgrade", "head")

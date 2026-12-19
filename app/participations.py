@@ -67,6 +67,19 @@ class PublishedCard(BaseModel):
     source_url: str
 
 
+class CalendarEntry(BaseModel):
+    id: UUID
+    title: str
+    catalog_kind: CatalogKind
+    starts_on: date | None
+    ends_on: date | None
+    original_start: date | None
+    original_end: date | None
+    available: bool
+    marked: bool
+    due_date: date
+
+
 class Participation(BaseModel):
     active: bool
     planning_version: int
@@ -233,6 +246,23 @@ def participation_router(engine: Engine | None) -> APIRouter:
                 FROM hub.plans plan CROSS JOIN actor
                 WHERE plan.owner_id = actor.id AND 'teacher' = ANY(actor.roles)
                   AND plan.start_year IS NOT NULL AND EXISTS (SELECT FROM hub.plan_tracks WHERE plan_id = plan.id)
+            """)
+
+    @router.get("/calendar", response_model=list[CalendarEntry])
+    def calendar(request: Request):
+        # Use the entire published period, even when the editor cleared either
+        # date. Unpublished cards contribute only the owner's original snapshot.
+        with session_query(engine, request) as query:
+            return query.rows(f"""
+                SELECT p.id, coalesce(c.title, p.title) AS title,
+                       coalesce(c.catalog_kind, p.catalog_kind) AS catalog_kind,
+                       CASE WHEN c.id IS NULL THEN p.starts_on ELSE c.starts_on END AS starts_on,
+                       CASE WHEN c.id IS NULL THEN p.ends_on ELSE c.ends_on END AS ends_on,
+                       p.starts_on AS original_start, p.ends_on AS original_end,
+                       c.id IS NOT NULL AS available, p.marked, p.due_date
+                FROM hub.participation_state p
+                LEFT JOIN hub.catalog_cards c ON c.id = p.card_id AND c.published
+                CROSS JOIN actor WHERE {OWN} AND p.active
             """)
 
     @router.get("/participations", response_model=list[Participation])

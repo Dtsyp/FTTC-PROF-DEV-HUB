@@ -1,7 +1,8 @@
 import { Link, useNavigate, useLocation } from 'react-router';
 import { useState } from 'react';
+import { Bookmark } from 'lucide-react';
 import { Alert, Button, Input, Tag } from 'antd';
-import { type Card, useCatalogCard, useCatalogChange, useCatalogList } from './catalogApi';
+import { type Card, useCatalogCard, useCatalogChange, useCatalogList, useFavoriteChange } from './catalogApi';
 import { RefreshButton } from './RefreshButton';
 import { ReadError } from './ReadError';
 import { CardParticipation } from './Participation';
@@ -13,10 +14,23 @@ function CatalogTag({ card }: { card: Card }) {
   return <Tag color={card.catalog_kind === 'external' ? 'volcano' : 'geekblue'}>{kindText(card)}</Tag>;
 }
 
-export function CatalogList({ create = false }: { create?: boolean }) {
+function FavoriteButton({ card, compact = false }: { card: Card; compact?: boolean }) {
+  const change = useFavoriteChange();
+  const label = card.favorite ? 'Убрать из избранного' : 'Добавить в избранное';
+  return <div className="bookmark">
+    <Button aria-label={compact ? label + ' · ' + card.title : label} title={label} aria-pressed={card.favorite}
+      disabled={change.isPending} aria-busy={change.isPending}
+      icon={<Bookmark size={18} fill={card.favorite ? 'currentColor' : 'none'} />}
+      onClick={() => change.mutate(card)}>{compact ? null : label}</Button>
+    {change.isError && <span role="alert">{errorMessage(change.error)}</span>}
+  </div>;
+}
+
+export function CatalogList({ create = false, teacher = false }: { create?: boolean; teacher?: boolean }) {
   const params = new URLSearchParams(useLocation().search);
+  const favorites = params.get('favorites') === 'true';
   const selectedCatalog = params.get('kind');
-  const list = useCatalogList();
+  const list = useCatalogList(create);
   const [search, setSearch] = useState('');
   const navigate = useNavigate();
   const dates = params.get('dates') ?? '';
@@ -24,12 +38,13 @@ export function CatalogList({ create = false }: { create?: boolean }) {
   if (list.isPending) return <p role="status">Загружаем каталог…</p>;
   const readError = list.isError && <ReadError error={list.error} retry={() => list.refetch()} />;
   if (list.isError && !list.data) return readError;
-  if (!list.data || (create && !list.data.can_edit)) return <Alert type="warning" role="alert" title="Раздел недоступен" />;
+  if (!list.data || (favorites && !teacher) || (create && !list.data.can_edit)) return <Alert type="warning" role="alert" title="Раздел недоступен" />;
   if (create) return <>{readError}<CardForm /></>;
 
   const kind = selectedCatalog === 'internal' || selectedCatalog === 'external' ? selectedCatalog : null;
-  function catalogUrl(category: string | null, period = time) {
+  function catalogUrl(category: string | null, period = time, saved = favorites) {
     const query = new URLSearchParams();
+    if (saved) query.set('favorites', 'true');
     if (category) query.set('kind', category);
     if (period) query.set('dates', period);
     return '/catalogs' + (query.size ? '?' + query : '');
@@ -37,6 +52,7 @@ export function CatalogList({ create = false }: { create?: boolean }) {
   const title = kind ? catalogNames[kind] : 'Каталоги возможностей';
   const needle = search.toLocaleLowerCase('ru').trim();
   const items = list.data.items.filter(card => (!kind || card.catalog_kind === kind)
+    && (!favorites || (card.published && card.favorite))
     && (!time || card.time_group === time) && card.title.toLocaleLowerCase('ru').includes(needle));
 
   return <>
@@ -50,6 +66,8 @@ export function CatalogList({ create = false }: { create?: boolean }) {
     </div>
     <nav className="subnav"><Link aria-current={!kind ? "page" : undefined} to={catalogUrl(null)}>Все каталоги</Link>
       {Object.entries(catalogNames).map(([id, name]) => <Link key={id} aria-current={kind === id ? "page" : undefined} to={catalogUrl(id)}>{name}</Link>)}
+      {teacher && <Button aria-pressed={favorites} type={favorites ? 'primary' : 'default'} icon={<Bookmark size={16} />}
+        onClick={() => navigate(catalogUrl(kind, time, !favorites))}>Избранное</Button>}
     </nav>
     <section className="panel filter-panel" aria-label="Фильтры каталога">
       <label>Поиск по названию<Input placeholder="Название возможности или мероприятия" value={search} onChange={event => setSearch(event.target.value)} allowClear /></label>
@@ -59,7 +77,7 @@ export function CatalogList({ create = false }: { create?: boolean }) {
       </select></label>
     </section>
     <p className="count" aria-live="polite">Найдено карточек · {items.length}</p>
-    <ul className="cards">{items.map(card => <li className="panel list-card" key={card.id}>
+    <ul className="cards">{items.map(card => <li className="panel list-card catalog-result" key={card.id}>
       <div className="summary">
         <div className="tags"><CatalogTag card={card} />
           {card.can_edit && <Tag color={card.published ? 'green' : 'default'}>{card.published ? 'Опубликовано' : 'Черновик'}</Tag>}
@@ -68,6 +86,7 @@ export function CatalogList({ create = false }: { create?: boolean }) {
         {card.source_url && <div className="source-host">{new URL(card.source_url).hostname}</div>}
       </div>
       <div className="date-summary"><span className="meta-label">{periodNames[card.time_group]}</span><strong><Period card={card} /></strong></div>
+      {teacher && card.published && <FavoriteButton card={card} compact />}
     </li>)}</ul>
     {!items.length && <div className="panel empty">Карточек по выбранным условиям пока нет.</div>}
   </>;
@@ -100,6 +119,7 @@ export function CatalogDetail({ id, teacher }: { id: string; teacher: boolean })
         </div>
         <h1>{card.title}</h1>
         <div className="actions">
+          {teacher && card.published && <FavoriteButton card={card} />}
           <RefreshButton refresh={query.refetch} />
           {card.can_edit && <>
             <Button onClick={() => setEditing(true)} disabled={publication.isPending}>Редактировать</Button>
