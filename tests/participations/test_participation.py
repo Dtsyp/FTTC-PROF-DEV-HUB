@@ -325,6 +325,34 @@ class ParticipationTest(unittest.TestCase):
         if directory := os.getenv("FTTC_PARTICIPATION_SCREENSHOTS"):
             target.screenshot(path=Path(directory) / f"46-{name}.png", animations="disabled")
 
+    def test_personal_comparison_recounts_catalog_mark_in_another_tab(self):
+        ctx = self.context("teacher-a")
+        previous = self.plan(ctx.request)
+        current = self.plan(ctx.request, self.year + 1)
+        card = self.card("external")
+        path = f"{CATALOG}/{card['id']}/participation"
+        record = ctx.request.put(path, headers=EDIT, data=self.fields(current, card)).json()["id"]
+        reader, writer = ctx.new_page(), ctx.new_page()
+        reader.goto("/plans?plan=" + previous)
+        reader.get_by_role("link", name="Сравнить годы").click()
+        expect(reader.get_by_label("Второй год")).to_have_value(current)
+        track = reader.locator(".year-track").last
+        delta = track.locator(".year-delta")
+        expect(delta).to_have_text(["+1", "0", "+1"])
+        writer.goto("/participations/" + record)
+        writer.get_by_role("button", name="Отметить участие", exact=True).click()
+        expect(delta).to_have_text(["+1", "+1", "0"])
+        track.get_by_role("button", name="Тестовый трек 1, С результатом").click()
+        expect(track.locator("li")).to_contain_text("Отмечено преподавателем")
+        writer.get_by_role("button", name="Снять отметку участия").click()
+        expect(delta).to_have_text(["+1", "0", "+1"])
+        expect(track.locator("li")).to_have_count(0)
+        track.get_by_role("button", name="Тестовый трек 1, Без результата").click()
+        expect(track.locator("li")).to_contain_text(card["title"])
+        reader.get_by_role("link", name="Вернуться в ИПР").click()
+        expect(reader.get_by_label("Учебный год")).to_have_value(previous)
+        self.assertEqual(ctx.request.get("/api/plans/" + previous).json()["activities"], [])
+
     def test_browser_catalog_plan_portfolio_and_correction(self):
         ctx = self.context()
         page = ctx.new_page()

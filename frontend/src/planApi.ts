@@ -23,6 +23,31 @@ export function usePlan(id: string) {
   });
 }
 
+class PlanUnavailable extends Error {}
+
+export function useComparison(first: PlanSummary, second: PlanSummary) {
+  return useQuery({
+    // Keep both years in one cache entry, invalidated by plan and participation changes.
+    queryKey: ['plans', 'detail', 'comparison', first.owner_id, first.id, second.id],
+    enabled: first.start_year !== second.start_year,
+    queryFn: async ({ signal }) => {
+      async function load(expected: PlanSummary) {
+        const plan = await readVisible<AnnualPlan>('/plans/' + encodeURIComponent(expected.id), signal);
+        // Reject immediately even if the other request is still in flight.
+        if (!plan?.editable || plan.id !== expected.id || plan.owner_id !== expected.owner_id
+          || plan.start_year !== expected.start_year) throw new PlanUnavailable();
+        return plan;
+      }
+      try {
+        return await Promise.all([load(first), load(second)]);
+      } catch (error) {
+        if (error instanceof PlanUnavailable) return null;
+        throw error;
+      }
+    },
+  });
+}
+
 type Change =
   | { action: 'create'; body: Schema['PlanCreate'] }
   | { action: 'tracks'; body: Schema['TrackSelection'] }

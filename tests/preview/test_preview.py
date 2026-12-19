@@ -6,6 +6,32 @@ from playwright.sync_api import expect, sync_playwright
 
 
 class PreviewTest(unittest.TestCase):
+    def test_personal_year_comparison_offline(self):
+        browser = self.enterContext(sync_playwright()).chromium.launch()
+        self.addCleanup(browser.close)
+        page = browser.new_page(offline=True)
+        page.goto(Path("frontend/dist/FTTC-Cabinet.html").resolve().as_uri())
+        page.get_by_role("link", name="Открыть ИПР").click()
+        page.get_by_role("link", name="Сравнить годы").click()
+        expect(page.locator(".year-goals p")).to_have_text([
+            "Разработать практикум по академическому письму", "Научить студентов уверенно выступать на английском",
+        ])
+        tracks = page.locator(".year-track")
+        expect(tracks.first.locator(".year-delta")).to_have_text(["+3", "+2", "+1"])
+        expect(tracks.last.locator(".year-delta")).to_have_text(["+1", "-1", "+2"])
+        tracks.last.get_by_role("button", name="Методика, Без результата").click()
+        expect(tracks.last.locator("li")).to_have_count(2)
+        for width in (320, 390, 768, 1360):
+            page.set_viewport_size({"width": width, "height": 840})
+            self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+            if width <= 390:
+                years = page.locator(".year-controls option:checked").all_text_contents()
+                for row in page.locator(".year-row:not(.year-heading)").all():
+                    self.assertEqual(row.locator("div > small:visible").all_text_contents(), years)
+        page.get_by_role("button", name="Руководитель", exact=True).click()
+        expect(page.locator(".year-track")).to_have_count(0)
+        expect(page.locator(".staff-row")).to_have_count(4)
+
     def test_track_columns_in_plan_and_comparison(self):
         browser = self.enterContext(sync_playwright()).chromium.launch()
         self.addCleanup(browser.close)

@@ -4,6 +4,8 @@ import { Alert, Button, Drawer, Input } from 'antd';
 import { CalendarDays, Pencil, Plus } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { activityResult } from './planResults';
+import { ComparisonLink, PlanComparison } from './PlanComparison';
+import { isComparison, planUrl, yearName } from './planYears';
 import { TrackSummary } from './TrackSummary';
 import { ActivityDescription } from './ActivityDescription';
 import { ReadError } from './ReadError';
@@ -13,8 +15,6 @@ import './plans.css';
 
 const kinds = { training: 'Обучение', event: 'Мероприятие', project: 'Работа над проектом' };
 const date = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-const planUrl = (id: string) => '/plans?plan=' + encodeURIComponent(id);
-const yearName = (year: number | null) => year ? `${year}/${year + 1}` : 'Год не указан';
 const titles = { tracks: 'Треки развития', goal: 'Цель плана', result: 'Результат активности',
   description: 'Описание активности', create: 'Создать ИПР', add: 'Добавить активность' };
 const labels = { tracks: 'Сохранить треки', goal: 'Сохранить цель', result: 'Сохранить результат',
@@ -208,6 +208,12 @@ export function Plans({ profile }: { profile: Profile }) {
   const { search } = useLocation();
   const list = usePlans();
   if (list.isPending) return <p role="status">Загружаем планы…</p>;
+  if (isComparison(search)) {
+    if (list.isError) return <ReadError error={list.error} retry={() => list.refetch()} />;
+    if (!list.data || !profile.roles.includes('teacher')) return <Alert type="warning" title="Нет доступа" />;
+    const years = list.data.items.filter(p => p.owner_id === profile.id && p.editable && p.start_year !== null);
+    return <PlanComparison years={years} search={search} />;
+  }
   if (list.isError && !list.data) return <ReadError error={list.error} retry={() => list.refetch()} />;
   if (!list.data) return <Alert type="warning" title="ИПР недоступен" />;
   return <>
@@ -265,6 +271,7 @@ function PlanView({ plans, profile, search }: { plans: PlanSummary[]; profile: P
               <option value={item.id} key={item.id}>{yearName(item.start_year)}{!item.start_year && ' · ' + item.goal.slice(0, 45)}</option>)}</optgroup>
           </select>
         </label>}
+        {mine && plan?.start_year && <ComparisonLink years={years} id={id} />}
         {mine && <Button icon={<Plus size={16} />} onClick={() => setEditor({ action: 'create' })}>Новый ИПР</Button>}
       </div>
     </header>
