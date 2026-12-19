@@ -171,7 +171,7 @@ function Workspace({ profile, preview }: { profile: Profile } & Preview) {
 function App({ preview }: Preview) {
   const profile = useProfile();
   const { pathname, search } = useLocation();
-  const protectedView = pathname.startsWith('/recommendations/') || new URLSearchParams(search).has('recommendation')
+  const protectedView = new URLSearchParams(search).has('draft') || pathname.startsWith('/recommendations/') || new URLSearchParams(search).has('recommendation')
     || pathname.startsWith('/meetings') || pathname.startsWith('/outcomes') || pathname === '/team'
     || ((pathname === '/plans' || pathname === '/') && isComparison(search))
     || (!!profile.data?.roles.includes('supervisor') && (new URLSearchParams(search).has('plan')

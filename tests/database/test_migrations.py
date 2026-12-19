@@ -383,6 +383,11 @@ class MigrationTest(unittest.TestCase):
                 JOIN hub.meeting_comment_readers r ON m.id = r.meeting_id WHERE m.id = :id
             """), {"id": meeting}).one(), ("SYN-AGREED", "SYN-PRIVATE", author))
             conn.execute(text("DELETE FROM hub.meetings WHERE id = :id"), {"id": meeting})
+        alembic("downgrade", "0014_recommendations")
+        alembic("upgrade", "head")
+        with app.connect() as conn:
+            self.assertEqual(conn.scalar(text("SELECT note FROM hub.plan_drafts WHERE owner_id=:id"),
+                                         {"id": profile}), "SYN-INDEPENDENT")
         failed = subprocess.run([sys.executable, "-m", "alembic", "downgrade", "0006_project_board"],
                                 capture_output=True, text=True)
         self.assertNotEqual(failed.returncode, 0)
@@ -418,12 +423,27 @@ class MigrationTest(unittest.TestCase):
                 INSERT INTO hub.outcome_changes (release_id, revision, line, action, field)
                 VALUES (:id, 1, 0, 'hide', 'reason')
             """), {"id": release})
+            draft = conn.scalar(text("""
+                INSERT INTO hub.plan_drafts (owner_id, start_year, note)
+                VALUES (:employee, 2026, 'SYN-INDEPENDENT') RETURNING id
+            """), {"employee": employee})
+            conn.execute(text("""
+                INSERT INTO hub.plan_deliveries (release_id, draft_id, status) VALUES (:id, :draft, 'applied')
+            """), {"id": release, "draft": draft})
         alembic("downgrade", "0014_recommendations")
         with app.connect() as conn:
             self.assertFalse(conn.scalar(text("SELECT has_schema_privilege('outcomes_saved_0015', 'USAGE')")))
             self.assertIsNone(conn.scalar(text("SELECT to_regclass('hub.outcome_sets')")))
+            self.assertFalse(conn.scalar(text("SELECT has_schema_privilege('plans_saved_0016', 'USAGE')")))
         alembic("upgrade", "head")
         with app.connect() as conn:
+            self.assertEqual(conn.execute(text("""
+                SELECT d.note, x.status, k.position FROM hub.plan_deliveries x
+                JOIN hub.plan_drafts d ON d.id = x.draft_id
+                JOIN hub.outcome_releases r ON r.id = x.release_id
+                JOIN hub.outcome_line_keys k USING (meeting_id, version)
+                WHERE x.release_id = :id
+            """), {"id": release}).one(), ("SYN-INDEPENDENT", "applied", 0))
             self.assertEqual(conn.execute(text("""
                 SELECT d.lines->0->>'text', c.action, c.field, r.fields, f.message
                 FROM hub.outcome_releases r JOIN hub.outcome_drafts d USING (meeting_id, version)

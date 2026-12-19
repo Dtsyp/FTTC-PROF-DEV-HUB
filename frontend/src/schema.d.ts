@@ -281,6 +281,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/plan-drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Drafts */
+        get: operations["drafts_api_plan_drafts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plan-drafts/{draft}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Detail */
+        get: operations["detail_api_plan_drafts__draft__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plan-drafts/{draft}/note": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Note */
+        put: operations["note_api_plan_drafts__draft__note_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plan-drafts/{draft}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Adopt */
+        post: operations["adopt_api_plan_drafts__draft__apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/employees/{employee_id}/annual-plans": {
         parameters: {
             query?: never;
@@ -412,6 +480,23 @@ export interface paths {
         put?: never;
         /** Publish */
         post: operations["publish_api_meetings__meeting__outcomes_publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/meetings/{meeting}/outcomes/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry */
+        post: operations["retry_api_meetings__meeting__outcomes_retry_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1102,6 +1187,22 @@ export interface components {
              */
             plan_id: string;
         };
+        /** Adoption */
+        Adoption: {
+            /**
+             * Plan Id
+             * Format: uuid
+             */
+            plan_id: string;
+            /** Start Year */
+            start_year: number;
+            /** Plan Version */
+            plan_version: string;
+            /** Revision */
+            revision: number;
+            /** Choices */
+            choices: components["schemas"]["Choice"][];
+        };
         /** AnnualOption */
         AnnualOption: {
             /**
@@ -1384,6 +1485,22 @@ export interface components {
              */
             changed_at: string;
         };
+        /** Choice */
+        Choice: {
+            /**
+             * Line Id
+             * Format: uuid
+             */
+            line_id: string;
+            /**
+             * Release Id
+             * Format: uuid
+             */
+            release_id: string;
+            /** Revision */
+            revision: number;
+            activity?: components["schemas"]["Activity"] | null;
+        };
         /** DescriptionEdit */
         DescriptionEdit: {
             /** Description */
@@ -1396,7 +1513,108 @@ export interface components {
             /** Version */
             version: number;
             /** Lines */
-            lines: components["schemas"]["OutcomeLine"][];
+            lines: components["schemas"]["DraftLine"][];
+        };
+        /** DraftLine */
+        DraftLine: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "agreement" | "recommendation";
+            /** Text */
+            text: string;
+            /**
+             * Responsible
+             * @enum {string}
+             */
+            responsible: "employee" | "author";
+            /**
+             * Due Date
+             * Format: date
+             */
+            due_date: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "active" | "done";
+            /** Track */
+            track?: string | null;
+            /** Reason */
+            reason?: string | null;
+            /** Card Id */
+            card_id?: string | null;
+            /** Line Id */
+            line_id?: string | null;
+        };
+        /** DraftLink */
+        DraftLink: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Start Year */
+            start_year: number;
+            /** Plan Id */
+            plan_id: string | null;
+            /** Available */
+            available: boolean;
+        };
+        /** DraftNote */
+        DraftNote: {
+            /** Revision */
+            revision: number;
+            /** Note */
+            note: string;
+        };
+        /** DraftSuggestion */
+        DraftSuggestion: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "agreement" | "recommendation";
+            /** Text */
+            text: string;
+            /** Withdrawn */
+            withdrawn: boolean;
+            /** Responsible */
+            responsible?: ("employee" | "author") | null;
+            /** Due Date */
+            due_date?: string | null;
+            /** Status */
+            status?: ("open" | "active" | "done") | null;
+            /** Track */
+            track?: string | null;
+            /** Reason */
+            reason?: string | null;
+            /** Card Id */
+            card_id?: string | null;
+            /**
+             * Line Id
+             * Format: uuid
+             */
+            line_id: string;
+            /**
+             * Release Id
+             * Format: uuid
+             */
+            release_id: string;
+            /** Version */
+            version: number;
+            /** Revision */
+            revision: number;
+            /**
+             * Meeting Date
+             * Format: date
+             */
+            meeting_date: string;
+            /** Activity Id */
+            activity_id: string | null;
+            /** Confirmed */
+            confirmed: boolean;
         };
         /** EditorOptions */
         EditorOptions: {
@@ -1650,7 +1868,7 @@ export interface components {
             /** Version */
             version: number;
             /** Lines */
-            lines: components["schemas"]["OutcomeLine"][];
+            lines: components["schemas"]["DraftLine"][];
             release: components["schemas"]["Release"] | null;
             /** Tracks */
             tracks: {
@@ -1785,6 +2003,26 @@ export interface components {
         PlanCreate: {
             /** Start Year */
             start_year: number;
+        };
+        /** PlanDraft */
+        PlanDraft: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Start Year */
+            start_year: number;
+            /** Revision */
+            revision: number;
+            /** Note */
+            note: string;
+            /** Plan Id */
+            plan_id: string | null;
+            /** Plan Version */
+            plan_version: string | null;
+            /** Lines */
+            lines: components["schemas"]["DraftSuggestion"][];
         };
         /** PlanEdit */
         PlanEdit: {
@@ -2027,6 +2265,13 @@ export interface components {
             target_year: number;
             /** Lines */
             lines: components["schemas"]["PublishedLine"][];
+            /** Draft Id */
+            draft_id: string | null;
+            /**
+             * Transfer Status
+             * @enum {string}
+             */
+            transfer_status: "not_requested" | "pending" | "applied" | "offered" | "conflict" | "error";
         };
         /** Release */
         Release: {
@@ -2034,6 +2279,11 @@ export interface components {
             acknowledged: boolean;
             /** Feedback */
             feedback: string | null;
+            /**
+             * Transfer Status
+             * @enum {string}
+             */
+            transfer_status: "not_requested" | "pending" | "applied" | "offered" | "conflict" | "error";
             /**
              * Id
              * Format: uuid
@@ -2079,9 +2329,9 @@ export interface components {
             target_year: number;
             /**
              * Transfer Status
-             * @constant
+             * @enum {string}
              */
-            transfer_status: "not_requested";
+            transfer_status: "not_requested" | "pending" | "applied" | "offered" | "conflict" | "error";
             /**
              * Published At
              * Format: date-time
@@ -2145,6 +2395,16 @@ export interface components {
         Result: {
             /** Result */
             result: string;
+        };
+        /** Retry */
+        Retry: {
+            /**
+             * Release Id
+             * Format: uuid
+             */
+            release_id: string;
+            /** Revision */
+            revision: number;
         };
         /** Review */
         Review: {
@@ -2925,6 +3185,127 @@ export interface operations {
             };
         };
     };
+    drafts_api_plan_drafts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftLink"][];
+                };
+            };
+        };
+    };
+    detail_api_plan_drafts__draft__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanDraft"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    note_api_plan_drafts__draft__note_put: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-FTTC-Action": "edit";
+            };
+            path: {
+                draft: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftNote"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    adopt_api_plan_drafts__draft__apply_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-FTTC-Action": "edit";
+            };
+            path: {
+                draft: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Adoption"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     annual_options_api_employees__employee_id__annual_plans_get: {
         parameters: {
             query?: never;
@@ -3207,6 +3588,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["Approval"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_api_meetings__meeting__outcomes_retry_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-FTTC-Action": "edit";
+            };
+            path: {
+                meeting: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Retry"];
             };
         };
         responses: {

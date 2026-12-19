@@ -10,11 +10,12 @@ export type ReleaseRecord = Schema['ReleaseRecord'];
 export type Inbox = Schema['OutcomeInbox'];
 export type Mask = Schema['Approval']['fields'];
 export type SharedField = Mask[string][number];
-export type Line = Schema['OutcomeLine'];
+export type Line = Schema['DraftLine'];
 export type Workspace = Schema['OutcomeWorkspace'];
 export type Published = Schema['PublishedOutcome'];
 export type Release = Schema['Release'];
 type Command = { action: 'draft'; body: Schema['Draft'] }
+  | { action: 'retry'; body: Schema['Retry'] }
   | { action: 'publish'; body: Schema['Approval'] }
   | { action: 'withdraw'; body: Schema['Change'] }
   | { action: 'hide'; body: Schema['Hide'] }

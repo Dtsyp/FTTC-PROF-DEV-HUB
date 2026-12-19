@@ -34,7 +34,7 @@ def pending_route(page, held):
     return held.pop()
 
 
-class OutcomeTest(unittest.TestCase):
+class OutcomeCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.db = create_engine(database_url("fttc_migrator"), hide_parameters=True)
@@ -61,6 +61,7 @@ class OutcomeTest(unittest.TestCase):
         self.employee = self.reader.get("/api/me").json()["id"]
         with self.db.connect() as conn:
             year = conn.scalar(text("SELECT greatest(2026, max(start_year) + 1) FROM hub.plans"))
+        self.year = year
         self.plan = self.reader.post("/api/plans", headers=EDIT, data={"start_year": year}).json()["id"]
         self.addCleanup(self.cleanup_data)
         self.history = f"/api/employees/{self.employee}/meetings"
@@ -91,6 +92,8 @@ class OutcomeTest(unittest.TestCase):
             self.assertNotIn(marker, reply.text())
         return reply.json()
 
+
+class OutcomeTest(OutcomeCase):
     def test_release_and_reply(self):
         for bad in ({"due_date": None}, {"responsible": "admin"}, {"reason": " "}, {"status": "bad"},
                     {"text": ""}, {"track": "other"}, {"card_id": str(uuid4())}, {"staff_comment": "no"}):
@@ -202,7 +205,7 @@ class OutcomeTest(unittest.TestCase):
         self.assertEqual([c["field"] for c in record["changes"]], ["reason", "due_date", None])
         self.assertEqual(record["replies"][-1]["message"], "Ответ")
         self.assertEqual(record["target_year"], 2027)
-        self.assertEqual(record["transfer_status"], "not_requested")
+        self.assertIn(record["transfer_status"], ("applied", "conflict"))
         fixture("transfer")
         self.assertEqual(self.api.get(self.path + "/history").status, 404)
 

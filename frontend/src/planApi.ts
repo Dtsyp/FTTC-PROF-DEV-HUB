@@ -57,8 +57,9 @@ type Change =
   | { action: 'result'; activity: string; body: Schema['Result'] };
 
 const changeKey = 'fttc-plan-change';
-async function refreshPlans(action?: Change['action']) {
-  function affected({ queryKey: [resource, view, , section] }: Query) {
+export async function refreshPlans(action?: Change['action']) {
+  function affected({ queryKey: [resource, view, path, section] }: Query) {
+    if (resource === 'outcomes' && typeof path === 'string' && path.startsWith('/plan-drafts')) return true;
     if (resource === 'plans' && view === 'list') return !action || action === 'create' || action === 'goal';
     if (resource === 'participation-plans') return !action || action === 'create' || action === 'tracks';
     return (resource === 'plans' && view === 'detail') || (resource === 'meetings' && section === 'plan');
@@ -67,6 +68,12 @@ async function refreshPlans(action?: Change['action']) {
   await queryClient.cancelQueries({ predicate: affected });
   assertCurrentSession();
   await queryClient.invalidateQueries({ predicate: affected });
+}
+
+export function signalPlanChange() {
+  assertCurrentSession();
+  try { if (!offline) localStorage.setItem(changeKey, crypto.randomUUID()); }
+  catch { /* Refresh the current tab even when storage is unavailable. */ }
 }
 
 window.addEventListener('storage', event => {
@@ -91,11 +98,7 @@ export function usePlanChange(id: string) {
       }
       return id;
     },
-    onSuccess: () => {
-      assertCurrentSession();
-      try { if (!offline) localStorage.setItem(changeKey, crypto.randomUUID()); }
-      catch { /* The current tab refreshes even when storage is unavailable. */ }
-    },
+    onSuccess: signalPlanChange,
     onSettled: (_data, error, change) => {
       if (axios.isAxiosError(error) && [403, 404].includes(error.response?.status ?? 0)) {
         // Never fall back to a plan denied by a write, even if the next GET fails.

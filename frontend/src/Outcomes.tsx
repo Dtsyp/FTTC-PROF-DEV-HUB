@@ -11,6 +11,12 @@ import './outcomes.css';
 
 export const outcomeDate = (value: string) => new Date(value + 'T00:00:00Z').toLocaleDateString('ru-RU',
   { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+export const transferLabels = {
+  not_requested: 'Перенос в ИПР не запрошен', pending: 'Ожидает передачи в ИПР',
+  applied: 'Передано в черновик ИПР', offered: 'Предложено к существующему ИПР',
+  conflict: 'Черновик не создан. Проверьте целевой год в новой редакции.',
+  error: 'Ошибка передачи в ИПР. Руководитель может повторить передачу.',
+};
 export const statuses = { open: 'Открыто', active: 'В работе', done: 'Выполнено' };
 export const kinds = { agreement: 'Договорённость', recommendation: 'Рекомендация' };
 
@@ -114,6 +120,10 @@ function Publication({ profile, item, path, drafts }: Received) {
       <p className="hint">Учебный год {item.target_year}/{item.target_year + 1}</p>
     </div><PrintButton item={item} profile={profile} path={path} /></div>
     {item.lines.map((line, i) => <LineView key={i} line={line} withdrawn={line.withdrawn} />)}
+    {item.draft_id ? <Link to={'/plans?draft=' + item.draft_id}>Открыть черновик ИПР · {item.target_year}/{item.target_year + 1}</Link> :
+      item.lines.some(l => l.kind === 'recommendation') && item.transfer_status !== 'not_requested' &&
+      <p className="hint">{item.transfer_status === 'conflict' ? 'Черновик не создан. Уточните год у руководителя.' :
+        transferLabels[item.transfer_status]}</p>}
     <Reply drafts={drafts} key={item.revision} profile={profile} path={path} item={item} />
   </article>;
 }
