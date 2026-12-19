@@ -371,6 +371,7 @@ class MigrationTest(unittest.TestCase):
                 VALUES (:owner, :author, :plan, '2025-06-18', 'SYN-AGREED', 'SYN-PRIVATE', gen_random_uuid())
                 RETURNING id
             """), {"owner": profile, "author": author, "plan": manual.plan_id})
+        self.check_outcome_downgrade(app, meeting, profile)
         failed = subprocess.run([sys.executable, "-m", "alembic", "downgrade", "0007_catalog_participation"],
                                 capture_output=True, text=True)
         self.assertNotEqual(failed.returncode, 0)
@@ -392,6 +393,43 @@ class MigrationTest(unittest.TestCase):
             self.assertEqual(conn.scalar(text("""
                 DELETE FROM hub.catalog_participations WHERE id = :id RETURNING id
             """), {"id": record}), record)
+
+    def check_outcome_downgrade(self, app, meeting, employee):
+        alembic("downgrade", "0014_recommendations")
+        alembic("upgrade", "head")
+        with app.begin() as conn:
+            self.assertEqual(conn.scalar(text("SELECT count(*) FROM hub.outcome_sets")), 0)
+            conn.execute(text("INSERT INTO hub.outcome_sets VALUES (:id)"), {"id": meeting})
+            conn.execute(text("""
+                INSERT INTO hub.outcome_drafts (meeting_id, version, lines)
+                VALUES (:id, 1, jsonb_build_array(jsonb_build_object('text', 'SYN-OUTCOME')))
+            """), {"id": meeting})
+            release = conn.scalar(text("""
+                INSERT INTO hub.outcome_releases (meeting_id, version, selected, fields, card_versions,
+                                                  target_year, employee_id, author_id)
+                SELECT id, 1, '{0}', jsonb_build_object('0', jsonb_build_array('reason')), '{}',
+                       2026, employee_id, author_id FROM hub.meetings WHERE id = :id RETURNING id
+            """), {"id": meeting})
+            conn.execute(text("""
+                INSERT INTO hub.outcome_replies (release_id, revision, employee_id, action, message)
+                VALUES (:id, 0, :employee, 'feedback', 'SYN-REPLY')
+            """), {"id": release, "employee": employee})
+            conn.execute(text("""
+                INSERT INTO hub.outcome_changes (release_id, revision, line, action, field)
+                VALUES (:id, 1, 0, 'hide', 'reason')
+            """), {"id": release})
+        alembic("downgrade", "0014_recommendations")
+        with app.connect() as conn:
+            self.assertFalse(conn.scalar(text("SELECT has_schema_privilege('outcomes_saved_0015', 'USAGE')")))
+            self.assertIsNone(conn.scalar(text("SELECT to_regclass('hub.outcome_sets')")))
+        alembic("upgrade", "head")
+        with app.connect() as conn:
+            self.assertEqual(conn.execute(text("""
+                SELECT d.lines->0->>'text', c.action, c.field, r.fields, f.message
+                FROM hub.outcome_releases r JOIN hub.outcome_drafts d USING (meeting_id, version)
+                JOIN hub.outcome_changes c ON c.release_id = r.id
+                JOIN hub.outcome_replies f ON f.release_id = r.id WHERE r.id = :id
+            """), {"id": release}).one(), ("SYN-OUTCOME", "hide", "reason", {"0": ["reason"]}, "SYN-REPLY"))
 
     def check_concurrent_downgrade(self, app, migrator, profile):
         # Hold the first year's insert open until Alembic is waiting for this writer.

@@ -350,6 +350,210 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/meetings/{meeting}/outcomes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Workspace */
+        get: operations["workspace_api_meetings__meeting__outcomes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/meetings/{meeting}/outcomes/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Release History */
+        get: operations["release_history_api_meetings__meeting__outcomes_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/meetings/{meeting}/outcomes/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Draft */
+        put: operations["draft_api_meetings__meeting__outcomes_draft_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/meetings/{meeting}/outcomes/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Publish */
+        post: operations["publish_api_meetings__meeting__outcomes_publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/meetings/{meeting}/outcomes/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Withdraw */
+        post: operations["withdraw_api_meetings__meeting__outcomes_withdraw_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/meetings/{meeting}/outcomes/hide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Hide */
+        post: operations["hide_api_meetings__meeting__outcomes_hide_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/outcomes/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inbox */
+        get: operations["inbox_api_outcomes_inbox_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/outcomes/{release}/print": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Printable */
+        get: operations["printable_api_outcomes__release__print_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/outcomes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My Outcomes */
+        get: operations["my_outcomes_api_outcomes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/outcomes/{release}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My Release */
+        get: operations["my_release_api_outcomes__release__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/outcomes/{release}/ack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Acknowledge */
+        post: operations["acknowledge_api_outcomes__release__ack_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/outcomes/{release}/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Feedback */
+        post: operations["feedback_api_outcomes__release__feedback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/participation-plans": {
         parameters: {
             query?: never;
@@ -832,6 +1036,11 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /** Acknowledgement */
+        Acknowledgement: {
+            /** Revision */
+            revision: number;
+        };
         /** Activity */
         Activity: {
             /** Description */
@@ -934,6 +1143,27 @@ export interface components {
             tracks: components["schemas"]["PlanTrack"][];
             /** Activities */
             activities: components["schemas"]["PlanActivity"][];
+        };
+        /** Approval */
+        Approval: {
+            /** Version */
+            version: number;
+            /** Previous Release */
+            previous_release?: string | null;
+            /** Previous Revision */
+            previous_revision?: number | null;
+            /** Selected */
+            selected: number[];
+            /** Target Year */
+            target_year: number;
+            /** Fields */
+            fields: {
+                [key: string]: ("responsible" | "due_date" | "status" | "track" | "reason" | "card_id")[];
+            };
+            /** Card Versions */
+            card_versions?: {
+                [key: string]: number;
+            };
         };
         /** CalendarEntry */
         CalendarEntry: {
@@ -1123,12 +1353,50 @@ export interface components {
             /** Tracks */
             tracks?: string[];
         };
+        /** Change */
+        Change: {
+            /**
+             * Release Id
+             * Format: uuid
+             */
+            release_id: string;
+            /** Revision */
+            revision: number;
+            /** Line */
+            line: number;
+        };
+        /** ChangeRecord */
+        ChangeRecord: {
+            /** Revision */
+            revision: number;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "hide" | "withdraw";
+            /** Field */
+            field: ("responsible" | "due_date" | "status" | "track" | "reason" | "card_id") | null;
+            /** Line */
+            line: number;
+            /**
+             * Changed At
+             * Format: date-time
+             */
+            changed_at: string;
+        };
         /** DescriptionEdit */
         DescriptionEdit: {
             /** Description */
             description: string | null;
             /** Expected Description */
             expected_description: string | null;
+        };
+        /** Draft */
+        Draft: {
+            /** Version */
+            version: number;
+            /** Lines */
+            lines: components["schemas"]["OutcomeLine"][];
         };
         /** EditorOptions */
         EditorOptions: {
@@ -1158,6 +1426,13 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** Feedback */
+        Feedback: {
+            /** Revision */
+            revision: number;
+            /** Message */
+            message: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -1170,6 +1445,20 @@ export interface components {
              * @constant
              */
             status: "ok";
+        };
+        /** Hide */
+        Hide: {
+            /**
+             * Release Id
+             * Format: uuid
+             */
+            release_id: string;
+            /** Revision */
+            revision: number;
+            /** Line */
+            line: number;
+            /** Field */
+            field?: ("responsible" | "due_date" | "status" | "track" | "reason" | "card_id") | null;
         };
         /** Mark */
         Mark: {
@@ -1305,6 +1594,76 @@ export interface components {
             participation_id: string | null;
             /** Planning Version */
             planning_version: number | null;
+        };
+        /** OutcomeInbox */
+        OutcomeInbox: {
+            /** Unread */
+            unread: number;
+            /** Items */
+            items: components["schemas"]["OutcomeNotice"][];
+        };
+        /** OutcomeLine */
+        OutcomeLine: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "agreement" | "recommendation";
+            /** Text */
+            text: string;
+            /**
+             * Responsible
+             * @enum {string}
+             */
+            responsible: "employee" | "author";
+            /**
+             * Due Date
+             * Format: date
+             */
+            due_date: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "active" | "done";
+            /** Track */
+            track?: string | null;
+            /** Reason */
+            reason?: string | null;
+            /** Card Id */
+            card_id?: string | null;
+        };
+        /** OutcomeNotice */
+        OutcomeNotice: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Revision */
+            revision: number;
+            /** Acknowledged */
+            acknowledged: boolean;
+        };
+        /** OutcomeWorkspace */
+        OutcomeWorkspace: {
+            /** Version */
+            version: number;
+            /** Lines */
+            lines: components["schemas"]["OutcomeLine"][];
+            release: components["schemas"]["Release"] | null;
+            /** Tracks */
+            tracks: {
+                [key: string]: string;
+            };
+            /** Cards */
+            cards: {
+                [key: string]: string;
+            };
+            /** Card Versions */
+            card_versions: {
+                [key: string]: number;
+            };
         };
         /** Participation */
         Participation: {
@@ -1520,6 +1879,25 @@ export interface components {
              */
             changed_at: string;
         };
+        /** PrintableOutcome */
+        PrintableOutcome: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Revision */
+            revision: number;
+            /**
+             * Meeting Date
+             * Format: date
+             */
+            meeting_date: string;
+            /** Target Year */
+            target_year: number;
+            /** Lines */
+            lines: components["schemas"]["PublishedLine"][];
+        };
         /** Profile */
         Profile: {
             /**
@@ -1603,6 +1981,123 @@ export interface components {
             /** Source Url */
             source_url: string;
         };
+        /** PublishedLine */
+        PublishedLine: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "agreement" | "recommendation";
+            /** Text */
+            text: string;
+            /** Withdrawn */
+            withdrawn: boolean;
+            /** Responsible */
+            responsible?: ("employee" | "author") | null;
+            /** Due Date */
+            due_date?: string | null;
+            /** Status */
+            status?: ("open" | "active" | "done") | null;
+            /** Track */
+            track?: string | null;
+            /** Reason */
+            reason?: string | null;
+            /** Card Id */
+            card_id?: string | null;
+        };
+        /** PublishedOutcome */
+        PublishedOutcome: {
+            /** Acknowledged */
+            acknowledged: boolean;
+            /** Feedback */
+            feedback: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Revision */
+            revision: number;
+            /**
+             * Meeting Date
+             * Format: date
+             */
+            meeting_date: string;
+            /** Target Year */
+            target_year: number;
+            /** Lines */
+            lines: components["schemas"]["PublishedLine"][];
+        };
+        /** Release */
+        Release: {
+            /** Acknowledged */
+            acknowledged: boolean;
+            /** Feedback */
+            feedback: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Revision */
+            revision: number;
+            /** Version */
+            version: number;
+            /** Lines */
+            lines: components["schemas"]["OutcomeLine"][];
+            /** Selected */
+            selected: number[];
+            /** Withdrawn */
+            withdrawn: number[];
+            /** Hidden */
+            hidden: number[];
+            /** Fields */
+            fields: {
+                [key: string]: ("responsible" | "due_date" | "status" | "track" | "reason" | "card_id")[];
+            };
+            /** Removed */
+            removed: {
+                [key: string]: ("responsible" | "due_date" | "status" | "track" | "reason" | "card_id")[];
+            };
+            /** Card Versions */
+            card_versions: {
+                [key: string]: number;
+            };
+            /** Target Year */
+            target_year: number;
+        };
+        /** ReleaseRecord */
+        ReleaseRecord: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Version */
+            version: number;
+            /** Target Year */
+            target_year: number;
+            /**
+             * Transfer Status
+             * @constant
+             */
+            transfer_status: "not_requested";
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+            /** Fields */
+            fields: {
+                [key: string]: ("responsible" | "due_date" | "status" | "track" | "reason" | "card_id")[];
+            };
+            /** Lines */
+            lines: components["schemas"]["OutcomeLine"][];
+            /** Replies */
+            replies: components["schemas"]["ReplyRecord"][];
+            /** Changes */
+            changes: components["schemas"]["ChangeRecord"][];
+        };
         /** Replanning */
         Replanning: {
             /** Planning Version */
@@ -1628,6 +2123,23 @@ export interface components {
             due_date: string;
             /** Card Version */
             card_version: number;
+        };
+        /** ReplyRecord */
+        ReplyRecord: {
+            /** Revision */
+            revision: number;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "feedback" | "ack";
+            /** Message */
+            message: string | null;
+            /**
+             * Sent At
+             * Format: date-time
+             */
+            sent_at: string;
         };
         /** Result */
         Result: {
@@ -2572,6 +3084,380 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Meeting"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    workspace_api_meetings__meeting__outcomes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutcomeWorkspace"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    release_history_api_meetings__meeting__outcomes_history_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meeting: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseRecord"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    draft_api_meetings__meeting__outcomes_draft_put: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-FTTC-Action": "edit";
+            };
+            path: {
+                meeting: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Draft"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    publish_api_meetings__meeting__outcomes_publish_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-FTTC-Action": "edit";
+            };
+            path: {
+                meeting: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Approval"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    withdraw_api_meetings__meeting__outcomes_withdraw_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-FTTC-Action": "edit";
+            };
+            path: {
+                meeting: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Change"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    hide_api_meetings__meeting__outcomes_hide_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-FTTC-Action": "edit";
+            };
+            path: {
+                meeting: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Hide"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    inbox_api_outcomes_inbox_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutcomeInbox"];
+                };
+            };
+        };
+    };
+    printable_api_outcomes__release__print_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                release: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrintableOutcome"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    my_outcomes_api_outcomes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishedOutcome"][];
+                };
+            };
+        };
+    };
+    my_release_api_outcomes__release__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                release: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishedOutcome"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    acknowledge_api_outcomes__release__ack_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-FTTC-Action": "edit";
+            };
+            path: {
+                release: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Acknowledgement"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    feedback_api_outcomes__release__feedback_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-FTTC-Action": "edit";
+            };
+            path: {
+                release: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Feedback"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

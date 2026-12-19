@@ -1,12 +1,14 @@
 import { Link, useNavigate, useLocation } from 'react-router';
 import { type FormEvent } from 'react';
 import { Alert, Button, Input } from 'antd';
+import { OutcomeEditor } from './OutcomeEditor';
+import { authorPath, usePrivateView } from './outcomeApi';
 import { activityResult } from './planResults';
 import { TrackSummary } from './TrackSummary';
 import { ActivityDescription } from './ActivityDescription';
 import { RefreshButton } from './RefreshButton';
 import { ReadError } from './ReadError';
-import { errorMessage } from './session';
+import { errorMessage, offline } from './session';
 import {
   type Meeting, clearMeetingAttempt, useMeetingAttempt, useAnnualComparison, useAnnualOptions, useMeeting,
   useMeetingEmployees, useMeetingHistory, useSaveMeeting,
@@ -147,15 +149,22 @@ function MeetingFields({ item }: { item: Meeting }) {
 
 export function MeetingDetail({ profile, id }: { profile: string; id: string }) {
   const query = useMeeting(profile, id);
+  const visible = usePrivateView(profile, authorPath(id), id);
   if (query.isPending) return <p role="status">Загружаем встречу…</p>;
   if (query.isError) return <ReadError error={query.error} retry={() => query.refetch()} />;
   if (!query.data) return <section className="panel"><h1>Встреча недоступна</h1><p><Link to="/meetings">К встречам 1-на-1</Link></p></section>;
   const item = query.data;
+  const details = <article className="panel private-meeting">
+    <h2><MeetingDate value={item.meeting_date} /></h2><MeetingFields item={item} />
+  </article>;
   return <>
     <nav className="breadcrumb"><Link to={meetingsUrl(item.employee_id, item.plan_id ?? '', true)}>К истории встреч</Link></nav>
     <header className="section-heading"><h1>Встреча 1-на-1</h1>
       <RefreshButton refresh={query.refetch} label="Обновить запись" /></header>
-    <article className="panel"><h2><MeetingDate value={item.meeting_date} /></h2><MeetingFields item={item} /></article>
+    {!offline && item.author_id === profile ?
+      <OutcomeEditor year={item.start_year} meetingDate={item.meeting_date} profile={profile} meeting={id} visible={visible}>
+        {details}
+      </OutcomeEditor> : visible && details}
   </>;
 }
 
