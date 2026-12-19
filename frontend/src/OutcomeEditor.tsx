@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Checkbox, Input, Tag } from 'antd';
 import { errorMessage, queryClient } from './session';
 import { authorPath, useOutcomeCommand, useOutcomeRead, type Line, type Workspace, type Release, type ReleaseRecord, type Mask, type SharedField } from './outcomeApi';
-import { LineView, kinds, statuses, outcomeDate } from './Outcomes';
+import { transferLabels, LineView, kinds, statuses, outcomeDate } from './Outcomes';
 import { ReadError } from './ReadError';
 import { RefreshButton } from './RefreshButton';
 
@@ -55,6 +55,13 @@ function LiveRelease({ release, data, command }: { release: Release; data: Works
     <div className="actions"><h2>Опубликовано · версия {release.version}</h2>
       <Tag color={visible.length ? 'green' : 'default'}>{visible.length ? 'Доступно сотруднику' : 'Доступ снят'}</Tag></div>
     <p className="hint">Учебный год {release.target_year}/{release.target_year + 1}</p>
+    <div className="actions">
+      <span>{transferLabels[release.transfer_status]}</span>
+      {['error', 'pending'].includes(release.transfer_status) && visible.some(i =>
+        release.lines[i].kind === 'recommendation' && !release.withdrawn.includes(i)) && <Button loading={command.isPending}
+        onClick={() => command.mutate({ action: 'retry', body: { release_id: release.id, revision: release.revision } })}>
+        Повторить передачу</Button>}
+    </div>
     {visible.map(i => {
       const line = release.lines[i];
       const allowed = release.fields[i].filter(name => !release.removed[i]?.includes(name));
@@ -124,7 +131,7 @@ function Selection({ data, command, edit, year, meetingDate, choice, updateChoic
 }) {
   const key = choiceKey(data);
   const current: Choice = choice?.key === key ? choice : {
-    key, fields: {}, yearText: String(data.release?.target_year ?? year ?? ''),
+    key, fields: {}, yearText: String(data.release?.target_year ?? (year && data.lines.some(l => l.kind === 'recommendation') ? year + 1 : year) ?? ''),
   };
   const { fields, yearText, preview } = current;
   const setFields = (next: Mask) => updateChoice({ ...current, fields: next });
@@ -164,6 +171,9 @@ function Selection({ data, command, edit, year, meetingDate, choice, updateChoic
         </div>}
       </div>;
     })}
+    {selected.some(i => data.lines[i].kind === 'recommendation') && (year && target === year + 1 ?
+      <p className="hint">После публикации рекомендации попадут в черновик ИПР на {target}/{target + 1}. Действующий план сохранится.</p> :
+      <Alert type="warning" title="Для черновика нужен следующий учебный год. Итоги опубликуются без переноса." />)}
     {unavailable && <Alert type="warning" title="Карточка недоступна. Снимите отметку со ссылки или выберите другую строку." />}
     {stale && <Alert type="warning" title="Карточка изменилась. Вернитесь к выбору полей и проверьте ссылку." />}
     {preview && data.release && <Alert type="warning" title="Новая публикация заменит прежние итоги этой встречи." />}
@@ -190,7 +200,7 @@ function Audit({ profile, path }: { profile: string; path: string }) {
     <div key={item.id} className="outcome-log">
       <b>Версия {item.version} · {new Date(item.published_at).toLocaleString('ru-RU')}</b>
       <p>Учебный год {item.target_year}/{item.target_year + 1}</p>
-      {item.transfer_status === 'not_requested' && <p>Перенос в ИПР не запрошен</p>}
+      <p>{transferLabels[item.transfer_status]}</p>
       {Object.entries(item.fields).map(([i, names]) => <p key={i}>
         Строка {Number(i) + 1} · {item.lines[Number(i)].text}
         <small>Вид, текст{names.map(name => ', ' + labels[name].toLowerCase())}</small>

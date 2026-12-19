@@ -10,7 +10,8 @@ import { TrackSummary } from './TrackSummary';
 import { ActivityDescription } from './ActivityDescription';
 import { ReadError } from './ReadError';
 import { type AnnualPlan, type PlanSummary, usePlan, usePlanChange, usePlans } from './planApi';
-import { errorMessage, type Profile } from './session';
+import { DraftLinks, DraftPage } from './PlanDrafts';
+import { errorMessage, offline, type Profile } from './session';
 import './plans.css';
 
 const kinds = { training: 'Обучение', event: 'Мероприятие', project: 'Работа над проектом' };
@@ -194,9 +195,12 @@ function PlanDetail({ plan, edit }: { plan: AnnualPlan; edit: (editor: Editor) =
     <section className="panel">
       <div className="section-heading">
         <h2>План и факт</h2>
-        {plan.editable && ready && annual && <div className="actions">
-          <Link to="/catalogs">Найти в каталоге</Link>
-          <Button type="primary" icon={<Plus size={17} />} onClick={() => edit({ action: 'add' })}>Добавить активность</Button>
+        {plan.editable && annual && <div className="actions">
+          {!offline && <DraftLinks profile={plan.owner_id} plan={plan.id} />}
+          {ready && <>
+            <Link to="/catalogs">Найти в каталоге</Link>
+            <Button type="primary" icon={<Plus size={17} />} onClick={() => edit({ action: 'add' })}>Добавить активность</Button>
+          </>}
         </div>}
       </div>
       <Activities plan={plan} edit={edit} />
@@ -208,6 +212,14 @@ export function Plans({ profile }: { profile: Profile }) {
   const { search } = useLocation();
   const list = usePlans();
   if (list.isPending) return <p role="status">Загружаем планы…</p>;
+  const params = new URLSearchParams(search);
+  if (params.getAll('plan').length > 1 || (params.has('draft') && params.size !== 1)) {
+    return <Alert type="warning" title="Укажите один ИПР или черновик" />;
+  }
+  if (!offline && profile.roles.includes('teacher') && params.has('draft')) {
+    const id = params.get('draft')!;
+    return <DraftPage key={id} profile={profile.id} id={id} />;
+  }
   if (isComparison(search)) {
     if (list.isError) return <ReadError error={list.error} retry={() => list.refetch()} />;
     if (!list.data || !profile.roles.includes('teacher')) return <Alert type="warning" title="Нет доступа" />;
@@ -281,6 +293,7 @@ function PlanView({ plans, profile, search }: { plans: PlanSummary[]; profile: P
       <h2>Составьте план на учебный год</h2><p className="hint">Сначала создайте ИПР, затем выберите треки и укажите цель.</p>
       <Button type="primary" onClick={() => setEditor({ action: 'create' })}>Создать ИПР</Button>
     </> : <Link to="/team">Перейти к сотрудникам</Link>}</div>}
+    {mine && !offline && (!plan || !plan.start_year) && <DraftLinks profile={profile.id} />}
     {plan && <PlanDetail plan={plan} edit={setEditor} />}
     {mine && action && (action.action === 'create' || plan?.editable) &&
       <PlanEditor key={id + action.action}

@@ -2,7 +2,7 @@
 import json
 from datetime import date, datetime
 from typing import Annotated, Literal, Self
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, model_validator
@@ -11,6 +11,7 @@ from sqlalchemy import Engine
 from .auth import EDIT_HEADER, edit_action
 from .meetings import MeetingText
 from .plans import Input
+from .plan_delivery import TransferStatus, deliver
 from .scope import SessionQuery, session_query
 
 Revision = Annotated[int, Field(strict=True, ge=0, le=2147483647)]
@@ -38,9 +39,13 @@ class OutcomeLine(Input):
         return self
 
 
+class DraftLine(OutcomeLine):
+    line_id: UUID | None = None
+
+
 class Draft(Input):
     version: Revision
-    lines: list[OutcomeLine] = Field(min_length=1, max_length=30)
+    lines: list[DraftLine] = Field(min_length=1, max_length=30)
 
 
 class Approval(Input):
@@ -63,9 +68,12 @@ class Approval(Input):
         return self
 
 
-class Change(Input):
+class Retry(Input):
     release_id: UUID
     revision: Revision
+
+
+class Change(Retry):
     line: Index
 
 
@@ -87,6 +95,7 @@ class Answer(BaseModel):
 
 
 class Release(Answer):
+    transfer_status: TransferStatus
     id: UUID
     revision: int
     version: int
@@ -102,7 +111,7 @@ class Release(Answer):
 
 class OutcomeWorkspace(BaseModel):
     version: int
-    lines: list[OutcomeLine]
+    lines: list[DraftLine]
     release: Release | None
     tracks: dict[str, str]
     cards: dict[str, str]
@@ -151,7 +160,7 @@ class ReleaseRecord(BaseModel):
     id: UUID
     version: int
     target_year: int
-    transfer_status: Literal["not_requested"]
+    transfer_status: TransferStatus
     published_at: datetime
     fields: FieldMap
     lines: list[OutcomeLine]
@@ -168,7 +177,8 @@ class ChangeRecord(BaseModel):
 
 
 class PublishedOutcome(PrintableOutcome, Answer):
-    pass
+    draft_id: UUID | None
+    transfer_status: TransferStatus
 
 
 # Both participants must retain their authority. A grant for another supervisor
@@ -188,6 +198,7 @@ CURRENT = """
     LEFT JOIN LATERAL (
         SELECT * FROM hub.outcome_releases WHERE meeting_id = m.id ORDER BY version DESC LIMIT 1
     ) r ON true
+    LEFT JOIN hub.plan_deliveries delivery ON delivery.release_id = r.id
     LEFT JOIN hub.outcome_drafts d ON (d.meeting_id, d.version) = (r.meeting_id, r.version)
     CROSS JOIN LATERAL (
         SELECT count(*) AS revision,
@@ -211,28 +222,39 @@ AUTHOR = f"""
                SELECT line, array_agg(field ORDER BY field) names FROM hub.outcome_changes
                WHERE release_id = r.id AND field IS NOT NULL GROUP BY line
            ) removed), '{{}}') AS removed,
+           coalesce(delivery.status,'not_requested') AS transfer_status,
            changes.hidden, changes.withdrawn, {ANSWER}
     {SCOPE} {CURRENT}
     LEFT JOIN LATERAL (
-        SELECT version, lines FROM hub.outcome_drafts WHERE meeting_id = m.id ORDER BY version DESC LIMIT 1
+        SELECT v.version, (SELECT jsonb_agg((v.lines->k.position) || jsonb_build_object('line_id', k.line_id)
+                ORDER BY k.position) FROM hub.outcome_line_keys k
+                WHERE (k.meeting_id,k.version) = (v.meeting_id,v.version)) AS lines
+        FROM hub.outcome_drafts v WHERE v.meeting_id = m.id ORDER BY version DESC LIMIT 1
     ) latest ON true
     WHERE actor.id = a.id AND m.id = :meeting
 """
 # No private meeting fields, draft, positions or other releases in the employee projection.
-RECIPIENT = f"""
-    SELECT r.id, m.meeting_date, r.target_year, {ANSWER}, visible.lines
+def recipient_query(*, for_plan=False):
+    # Project the stable key at the original position, before filtering hidden rows.
+    extra = "'line_id', k.line_id," if for_plan else ""
+    context = "r.meeting_id, r.version," if for_plan else ""
+    return f"""
+    SELECT {context} r.id, m.meeting_date, r.target_year, {ANSWER}, visible.lines,
+           CASE WHEN visible.recommended THEN delivery.draft_id END AS draft_id,
+           coalesce(CASE WHEN visible.recommended THEN delivery.status END,'not_requested') AS transfer_status
     {SCOPE} {CURRENT}
     CROSS JOIN LATERAL (
         SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
-            'kind', entry->'kind', 'text', entry->'text', 'withdrawn', pos = ANY(changes.withdrawn),
+            {extra} 'kind', entry->'kind', 'text', entry->'text', 'withdrawn', pos = ANY(changes.withdrawn),
             'responsible', CASE WHEN allowed ? 'responsible' THEN entry->'responsible' END,
             'due_date', CASE WHEN allowed ? 'due_date' THEN entry->'due_date' END,
             'status', CASE WHEN allowed ? 'status' THEN entry->'status' END,
             'track', CASE WHEN allowed ? 'track' THEN t.name END,
             'reason', CASE WHEN allowed ? 'reason' THEN entry->'reason' END,
             'card_id', CASE WHEN allowed ? 'card_id' THEN card.id END
-        )) ORDER BY pos) AS lines
+        )) ORDER BY pos) AS lines, bool_or(entry->>'kind' = 'recommendation') AS recommended
         FROM unnest(r.selected) pos
+        LEFT JOIN hub.outcome_line_keys k ON (k.meeting_id,k.version,k.position) = (r.meeting_id,r.version,pos)
         CROSS JOIN LATERAL (
             SELECT d.lines -> pos AS entry, (r.fields -> pos::text) - ARRAY(
                 SELECT field FROM hub.outcome_changes
@@ -248,15 +270,19 @@ RECIPIENT = f"""
 """
 
 
+RECIPIENT = recipient_query()
+
+
 # Only the currently authorised author can retrieve the history, never the recipient.
 HISTORY = f"""
-    SELECT r.id, r.version, r.target_year, r.transfer_status, r.published_at, r.fields, d.lines,
+    SELECT r.id, r.version, r.target_year, coalesce(x.status,'not_requested') AS transfer_status, r.published_at, r.fields, d.lines,
         coalesce((SELECT jsonb_agg(to_jsonb(c) - 'release_id' ORDER BY revision)
                   FROM hub.outcome_changes c WHERE c.release_id = r.id), '[]') AS changes,
         coalesce((SELECT jsonb_agg(to_jsonb(f) - 'release_id' - 'employee_id' ORDER BY sent_at)
                   FROM hub.outcome_replies f WHERE f.release_id = r.id), '[]') AS replies
     {SCOPE}
     JOIN hub.outcome_releases r ON r.meeting_id = m.id
+    LEFT JOIN hub.plan_deliveries x ON x.release_id = r.id
     JOIN hub.outcome_drafts d ON (d.meeting_id, d.version) = (r.meeting_id, r.version)
     WHERE actor.id = a.id AND m.id = :meeting AND r.author_id = a.id AND r.employee_id = e.id
 """
@@ -276,7 +302,7 @@ def author_state(query: SessionQuery, meeting: UUID, *, writing=False):
     row = query.one(AUTHOR, meeting=meeting)
     release = None
     if row["release_id"]:
-        release = Release(id=row["release_id"], version=row["published_version"], lines=row["published_lines"],
+        release = Release(id=row["release_id"], transfer_status=row["transfer_status"], version=row["published_version"], lines=row["published_lines"],
                           fields=row["fields"], card_versions=row["card_versions"],
                           removed=row["removed"], target_year=row["target_year"],
                           selected=row["selected"], hidden=row["hidden"], withdrawn=row["withdrawn"],
@@ -359,14 +385,26 @@ def outcome_router(engine: Engine | None) -> APIRouter:
     @router.put(path + "/draft", **edit)
     def draft(meeting: UUID, body: Draft, request: Request):
         with session_query(engine, request) as query:
-            version, _, _ = author_state(query, meeting, writing=True)
+            version, previous, _ = author_state(query, meeting, writing=True)
             if version != body.version:
                 conflict()
+            available = {UUID(line["line_id"]) for line in previous}
+            keys = [line.line_id or uuid4() for line in body.lines]
+            if len(set(keys)) != len(keys) or any(line.line_id and line.line_id not in available for line in body.lines):
+                raise HTTPException(422, "Строка не относится к текущей редакции")
             check_references(query, body.lines)
             query.one("""
                 INSERT INTO hub.outcome_drafts (meeting_id, version, lines)
                 SELECT :meeting, :version, CAST(:lines AS jsonb) FROM actor RETURNING meeting_id AS id
-            """, meeting=meeting, version=version + 1, lines=json.dumps(body.model_dump(mode="json")["lines"]))
+            """, meeting=meeting, version=version + 1, lines=json.dumps([
+                line.model_dump(mode="json", exclude={"line_id"}) for line in body.lines
+            ]))
+            query.rows("""
+                INSERT INTO hub.outcome_line_keys (meeting_id, version, position, line_id)
+                SELECT :meeting, :version, ord - 1, key FROM actor,
+                    unnest(CAST(:keys AS uuid[])) WITH ORDINALITY AS ids(key, ord)
+                RETURNING line_id AS id
+            """, meeting=meeting, version=version + 1, keys=keys)
 
     @router.post(path + "/publish", **edit)
     def publish(meeting: UUID, body: Approval, request: Request):
@@ -377,6 +415,7 @@ def outcome_router(engine: Engine | None) -> APIRouter:
                 if (selected != release.selected or body.fields != release.fields
                         or body.target_year != release.target_year or body.card_versions != release.card_versions):
                     conflict()
+                deliver(query, release.id)
                 return
             if body.version != version or (release and release.version == version):
                 conflict()
@@ -389,7 +428,7 @@ def outcome_router(engine: Engine | None) -> APIRouter:
                 raise HTTPException(422, "Проверьте выбор строк")
             chosen = {}
             for index in selected:
-                line = OutcomeLine.model_validate(lines[index])
+                line = DraftLine.model_validate(lines[index])
                 allowed = body.fields[str(index)]
                 if any(getattr(line, field) is None for field in allowed):
                     raise HTTPException(422, "Нельзя открыть незаполненное поле")
@@ -400,7 +439,7 @@ def outcome_router(engine: Engine | None) -> APIRouter:
             cards = {str(i): versions[line.card_id] for i, line in chosen.items() if line.card_id}
             if cards != body.card_versions:
                 raise HTTPException(409, "Карточка изменилась. Проверьте её перед публикацией.")
-            query.one("""
+            saved = query.one("""
                 INSERT INTO hub.outcome_releases (meeting_id, version, selected, fields, card_versions,
                                                   target_year, employee_id, author_id)
                 SELECT m.id, :version, :selected, CAST(:fields AS jsonb), CAST(:cards AS jsonb),
@@ -408,6 +447,23 @@ def outcome_router(engine: Engine | None) -> APIRouter:
                 FROM hub.meetings m JOIN actor ON actor.id = m.author_id WHERE m.id = :meeting RETURNING id
             """, meeting=meeting, version=version, selected=selected, fields=json.dumps(body.fields),
                       cards=json.dumps(cards), target_year=body.target_year)
+            if any(line.kind == "recommendation" for line in chosen.values()):
+                query.one("""
+                    INSERT INTO hub.plan_deliveries (release_id) SELECT :release FROM actor
+                    RETURNING release_id AS id
+                """, release=saved["id"])
+                deliver(query, saved["id"])
+
+    @router.post(path + "/retry", **edit)
+    def retry(meeting: UUID, body: Retry, request: Request):
+        with session_query(engine, request) as query:
+            _, _, release = author_state(query, meeting, writing=True)
+            if not release or (release.id, release.revision) != (body.release_id, body.revision):
+                conflict()
+            if not any(i not in release.hidden and i not in release.withdrawn and
+                       release.lines[i].kind == "recommendation" for i in release.selected):
+                raise HTTPException(409, "Действующих рекомендаций для передачи нет")
+            deliver(query, release.id)
 
     @router.post(path + "/withdraw", **edit)
     def withdraw(meeting: UUID, body: Change, request: Request):

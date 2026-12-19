@@ -19,6 +19,7 @@ from .meetings import meeting_router
 from .outcomes import outcome_router
 from .participations import participation_router
 from .plans import plan_router
+from .plan_drafts import draft_router
 from .projects import project_router
 from .recommendations import recommendation_router
 
@@ -59,6 +60,7 @@ def create_app(*, local_login: bool = False) -> FastAPI:
     api.include_router(access_router(engine))
     api.include_router(achievement_router(engine))
     api.include_router(plan_router(engine))
+    api.include_router(draft_router(engine))
     api.include_router(meeting_router(engine))
     api.include_router(outcome_router(engine))
     api.include_router(participation_router(engine))
