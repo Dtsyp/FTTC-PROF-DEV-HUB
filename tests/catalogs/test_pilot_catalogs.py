@@ -99,6 +99,150 @@ class PilotCatalogTest(unittest.TestCase):
         self.assertEqual(reply.status, 200, reply.text())
         return [card["id"] for card in reply.json()["items"]]
 
+    def test_discovery_intersection_history_and_visibility(self):
+        editor = self.context("editor").request
+        teacher = self.context("teacher-a")
+        reader = teacher.request
+        title = "Цифровые методы обучения языкам"
+        start, edge, after = [(self.today + timedelta(days=i)).isoformat() for i in (1, 3, 4)]
+        course = INTERNAL | {"title": title, "card_type": "Курс", "tracks": ["learning", "extra_1"],
+                             "starts_on": start, "ends_on": edge}
+        webinar = EXTERNAL | {"title": title, "card_type": "Вебинар", "tracks": ["extra_2"], "starts_on": edge}
+        first = self.create(editor, course)
+        second = self.create(editor, webinar)
+        undated = self.create(editor, INTERNAL | {"title": title})
+        later = self.create(editor, webinar | {"starts_on": after})
+        draft = self.create(editor, course)
+        for key in (first, second, undated, later):
+            self.publish(editor, key)
+        result = reader.get(API).json()
+        public = {c["id"]: c for c in result["items"]}
+        self.assertNotIn(draft, public)
+        self.assertEqual(reader.get(f"{API}/{draft}").status, 404)
+        self.assertEqual(public[first]["tracks"], ["learning", "extra_1"])
+        self.assertEqual(public[second]["card_type"], "Вебинар")
+        self.assertEqual(public[undated]["tracks"], [])
+        self.assertIsNone(public[undated]["card_type"])
+        detail = reader.get(f"{API}/{first}").json()
+        self.assertEqual(detail["track_names"]["learning"], "Learning")
+        self.assertEqual(detail["tracks"], public[first]["tracks"])
+        self.assertNotIn("review", detail)
+
+        page = teacher.new_page()
+        page.set_viewport_size({"width": 390, "height": 740})
+        page.goto("/catalogs")
+        search = page.get_by_label("Поиск по названию")
+        expect(search).to_be_visible()
+        rows = page.locator(".catalog-result")
+        traffic = []
+        page.on("request", lambda r: traffic.append(r.url) if r.resource_type in ("document", "xhr") else None)
+        search.press_sequentially("ЯЗЫКАМ   методы")
+        expect(search).to_have_value("ЯЗЫКАМ   методы")
+        expect(rows).to_have_count(4)
+        begin = page.get_by_label("С даты", exact=True)
+        end = page.get_by_label("По дату включительно")
+        begin.fill(edge)
+        expect(rows).to_have_count(3)
+        end.fill(edge)
+        expect(rows).to_have_count(2)
+        expect(rows.first).to_contain_text("itmo.example.invalid")
+        expect(rows.last).to_contain_text("events.example.invalid")
+
+        def choose(name, value):
+            field = page.get_by_role("combobox", name=name, exact=True)
+            field.click()
+            field.fill(value)
+            page.get_by_role("option", name=value, exact=True).click()
+            page.keyboard.press("Escape")
+
+        choose("Тип возможности", "Курс")
+        expect(rows).to_have_count(1)
+        choose("Тип возможности", "Вебинар")
+        expect(rows).to_have_count(2)
+        choose("Треки", "Тестовый трек 2")
+        expect(rows).to_have_count(1)
+        expect(rows.first).to_contain_text("Вебинар")
+        choose("Треки", "Тестовый трек 1")
+        expect(rows).to_have_count(2)
+        self.assertEqual(traffic, [])
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+        saved = page.url
+        page.evaluate("window.scrollTo(0,document.body.scrollHeight)")
+        position = page.evaluate("scrollY")
+        self.assertGreater(position, 50)
+        rows.last.get_by_role("link").click()
+        expect(page.get_by_role("heading", name=title, level=1)).to_be_visible()
+        expect(page.get_by_role("link", name=EXTERNAL["source_url"])).to_be_visible()
+        page.get_by_role("link", name="К каталогу").click()
+        expect(page).to_have_url(saved)
+        expect(search).to_have_value("ЯЗЫКАМ   методы")
+        expect(rows).to_have_count(2)
+        self.assertAlmostEqual(page.evaluate("scrollY"), position, delta=2)
+        page.go_forward()
+        expect(page.get_by_role("heading", name=title, level=1)).to_be_visible()
+        self.publish(editor, second, False)
+        page.go_back()
+        expect(page).to_have_url(saved)
+        expect(search).to_have_value("ЯЗЫКАМ   методы")
+        expect(rows).to_have_count(1)
+        expect(rows.first).to_contain_text("Курс")
+        self.assertNotIn(second, self.ids(reader))
+        self.assertEqual(reader.get(f"{API}/{second}").status, 404)
+        page.goto(f"/catalogs/{second}")
+        expect(page.get_by_role("heading", name="Карточка недоступна")).to_be_visible()
+        page.goto(saved)
+        expect(rows).to_have_count(1)
+        end.fill(start)
+        expect(page.get_by_role("alert")).to_contain_text("раньше")
+        expect(rows).to_have_count(0)
+        begin.fill((self.today + timedelta(days=5)).isoformat())
+        end.fill((self.today + timedelta(days=5)).isoformat())
+        expect(page.locator(".count")).to_contain_text("· 0")
+        expect(page.get_by_text("Карточек по выбранным условиям пока нет.")).to_be_visible()
+        page.get_by_role("button", name="Сбросить всё").click()
+        expect(page).to_have_url(BASE + "/catalogs")
+        expect(search).to_have_value("")
+        expect(begin).to_have_value("")
+        expect(end).to_have_value("")
+        search.fill(title)
+        begin.fill(edge)
+        page.get_by_role("combobox", name="Даты", exact=True).select_option("unknown")
+        expect(begin).to_have_value("")
+        expect(rows).to_have_count(1)
+        expect(rows.first).to_contain_text("Не указано")
+        page.goto("/catalogs?from=2026-02-30")
+        expect(page.get_by_role("alert")).to_contain_text("Проверьте даты")
+
+    def test_list_retry_and_editor_revocation(self):
+        ctx = self.context("editor")
+        profile = ctx.request.get("/api/me").json()["id"]
+        draft = self.create(ctx.request, INTERNAL)
+        page = ctx.new_page()
+        page.goto("/catalogs")
+        search = page.get_by_label("Поиск по названию")
+        search.press_sequentially("мастерская")
+        item = page.locator(f'a[href="/catalogs/{draft}"]')
+        expect(item).to_be_visible()
+        page.route(BASE + API, lambda route: route.fulfill(status=503), times=1)
+        page.get_by_role("button", name="Обновить", exact=True).click()
+        retry = page.get_by_role("button", name="Повторить запрос")
+        expect(retry).to_be_visible()
+        expect(item).to_be_visible()
+        expect(search).to_have_value("мастерская")
+        try:
+            with self.db.begin() as conn:
+                conn.execute(text("DELETE FROM hub.catalog_editors WHERE profile_id = :id"), {"id": profile})
+            retry.click()
+            expect(retry).to_have_count(0)
+            expect(item).to_have_count(0)
+            expect(search).to_have_value("мастерская")
+            expect(page.get_by_role("link", name="Создать карточку")).to_have_count(0)
+            self.assertEqual(ctx.request.get(f"{API}/{draft}").status, 404)
+        finally:
+            with self.db.begin() as conn:
+                conn.execute(text("INSERT INTO hub.catalog_editors VALUES (:id) ON CONFLICT DO NOTHING"),
+                             {"id": profile})
+
     def test_refresh_keeps_filters_and_current_list_until_response(self):
         editor = self.context("editor").request
         card = self.create(editor, INTERNAL)

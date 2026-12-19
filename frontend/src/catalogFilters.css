@@ -1,0 +1,21 @@
+.discovery { padding: 18px 20px; display: grid; gap: 14px; }
+.discovery-fields { display: grid; grid-template-columns: minmax(0,1.45fr) repeat(2, minmax(0,1fr)); gap: 14px; }
+.discovery-fields > * { min-width: 0; }
+.discovery .facet { display: grid; align-content: start; gap: .4rem; font-size: .875rem; font-weight: 550; }
+.discovery .ant-select, .discovery input { width: 100%; min-width: 0; }
+.discovery .ant-input-prefix { color: #61718c; margin-right: 8px; }
+.discovery select { border-radius: 9px; height: 40px; }
+.active-filters { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
+.active-filters .tags { min-width: 0; }
+.active-filters .ant-tag { white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
+.active-filters .ant-btn { padding: 0; height: 30px; }
+@media (max-width: 1040px) {
+  .discovery-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .discovery .search-title, .discovery .date-group { grid-column: 1 / -1; }
+}
+@media (max-width: 600px) {
+  .discovery { padding: 14px; }
+  .discovery-fields { gap: 12px 8px; }
+  .discovery-fields input[type=date] { padding-inline: 5px; }
+  .active-filters { flex-wrap: wrap; }
+}

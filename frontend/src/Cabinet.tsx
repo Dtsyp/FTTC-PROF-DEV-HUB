@@ -14,6 +14,7 @@ import { AchievementDetail, AchievementForm, Portfolio } from './Achievements';
 import { Calendar } from './Calendar';
 import { CatalogReview } from './CatalogReview';
 import { CardForm } from './CardForm';
+import { CatalogHistory } from './CatalogFilters';
 import { CatalogDetail, CatalogList } from './Catalog';
 import { ReadError } from './ReadError';
 import { Plans } from './Plans';
@@ -142,10 +143,12 @@ function Workspace({ profile, preview }: { profile: Profile } & Preview) {
       </div>
       <main>
         {logout.isError && <p id="profile-message" role="alert">Сервер не подтвердил выход. Повторите попытку.</p>}
-        <Routes key={location.pathname}>
-          <Route path="/" element={<Content section={section} profile={profile} />} />
-          <Route path="/:area/:id?" element={<Content section={section} profile={profile} />} />
-        </Routes>
+        <CatalogHistory>
+          <Routes key={location.pathname}>
+            <Route path="/" element={<Content section={section} profile={profile} />} />
+            <Route path="/:area/:id?" element={<Content section={section} profile={profile} />} />
+          </Routes>
+        </CatalogHistory>
       </main>
     </div>
   </div>;

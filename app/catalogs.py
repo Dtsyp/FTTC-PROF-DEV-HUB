@@ -9,7 +9,7 @@ from sqlalchemy import Engine
 from sqlalchemy.exc import IntegrityError
 
 from .catalog_review import (
-    EDITOR, REVISION_COLUMNS, REVISION_JOIN, EditorOptions, Review, check_labels, lock_card,
+    CARD_TYPES, EDITOR, LABEL_JOIN, TRACK_NAMES, REVISION_COLUMNS, REVISION_JOIN, EditorOptions, Review, check_labels, lock_card,
     options, record, require_ready, review,
 )
 from .auth import EDIT_HEADER, edit_action
@@ -58,6 +58,8 @@ class CardTitle(BaseModel):
 
 
 class CatalogCard(CardTitle):
+    card_type: str | None
+    tracks: list[str]
     version: int = Field(ge=1)
     catalog_kind: CatalogKind | None
     starts_on: date | None
@@ -70,6 +72,7 @@ class CatalogCard(CardTitle):
 
 
 class CardDetail(CatalogCard):
+    track_names: dict[str, str]
     review: Review | None = None
 
 
@@ -82,6 +85,8 @@ class ReviewQueue(BaseModel):
 
 
 class CatalogList(BaseModel):
+    types: list[str]
+    track_names: dict[str, str]
     items: list[CatalogCard]
     can_edit: bool
 
@@ -103,7 +108,8 @@ CARD_COLUMNS = """
 """
 VISIBLE = "(item.published OR viewer.can_edit)"
 DETAIL = f"""
-    SELECT {CARD_COLUMNS}, {REVISION_COLUMNS} FROM ({VIEWER}) viewer
+    SELECT {CARD_COLUMNS}, {REVISION_COLUMNS}, coalesce({TRACK_NAMES}, '{{}}') AS track_names
+    FROM ({VIEWER}) viewer
     JOIN hub.catalog_cards item ON {VISIBLE} AND item.id = :id
     {REVISION_JOIN.format(permission="viewer.can_edit")}
 """
@@ -135,10 +141,11 @@ def catalog_router(engine: Engine | None) -> APIRouter:
     def list_cards(request: Request):
         # The outer actor row retains editor capability even when its catalog is empty.
         with session_query(engine, request) as query:
-            return query.one(f"""
-                SELECT viewer.id, viewer.can_edit, ARRAY(
+            result = query.one(f"""
+                SELECT viewer.id, viewer.can_edit, coalesce({TRACK_NAMES}, '{{}}') AS track_names, ARRAY(
                     SELECT to_jsonb(card) FROM (
-                        SELECT {CARD_COLUMNS} FROM hub.catalog_cards item WHERE {VISIBLE}
+                        SELECT {CARD_COLUMNS}, rev.card_type, coalesce(rev.tracks, '{{}}') AS tracks
+                        FROM hub.catalog_cards item {LABEL_JOIN} WHERE {VISIBLE}
                     ) card
                     ORDER BY CASE card.time_group WHEN 'current' THEN 0 WHEN 'past' THEN 1 ELSE 2 END,
                              CASE WHEN card.time_group = 'current' THEN card.starts_on END,
@@ -146,6 +153,8 @@ def catalog_router(engine: Engine | None) -> APIRouter:
                              card.id
                 ) AS items FROM ({VIEWER}) viewer
             """)
+            result["types"] = list(dict.fromkeys(t for group in CARD_TYPES.values() for t in group))
+            return result
 
     @router.get("/editor-options", response_model=EditorOptions)
     def editor_options(request: Request):

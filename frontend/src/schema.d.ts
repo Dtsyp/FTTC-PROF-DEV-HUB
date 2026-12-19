@@ -925,6 +925,10 @@ export interface components {
             id: string;
             /** Title */
             title: string;
+            /** Card Type */
+            card_type: string | null;
+            /** Tracks */
+            tracks: string[];
             /** Version */
             version: number;
             /** Catalog Kind */
@@ -946,6 +950,10 @@ export interface components {
             time_group: "current" | "past" | "unknown";
             /** Can Edit */
             can_edit: boolean;
+            /** Track Names */
+            track_names: {
+                [key: string]: string;
+            };
             review?: components["schemas"]["Review"] | null;
         };
         /** CardEdit */
@@ -972,6 +980,10 @@ export interface components {
             id: string;
             /** Title */
             title: string;
+            /** Card Type */
+            card_type: string | null;
+            /** Tracks */
+            tracks: string[];
             /** Version */
             version: number;
             /** Catalog Kind */
@@ -1018,6 +1030,12 @@ export interface components {
         };
         /** CatalogList */
         CatalogList: {
+            /** Types */
+            types: string[];
+            /** Track Names */
+            track_names: {
+                [key: string]: string;
+            };
             /** Items */
             items: components["schemas"]["CatalogCard"][];
             /** Can Edit */
@@ -1514,6 +1532,10 @@ export interface components {
             id: string;
             /** Title */
             title: string;
+            /** Card Type */
+            card_type: string | null;
+            /** Tracks */
+            tracks: string[];
             /** Version */
             version: number;
             /** Catalog Kind */

@@ -10,7 +10,7 @@ export type Review = components['schemas']['Review'];
 type Queue = components['schemas']['ReviewQueue'];
 type Options = components['schemas']['EditorOptions'];
 export type Fields = components['schemas']['CatalogFields'];
-type List = components['schemas']['CatalogList'];
+export type List = components['schemas']['CatalogList'];
 type Publication = components['schemas']['Publication'];
 const collection = '/catalog-cards';
 const listKey = ['catalogs', 'list'] as const;
@@ -65,7 +65,7 @@ export function useCatalogChange() {
         await queryClient.cancelQueries({ queryKey });
         assertCurrentSession();
         queryClient.setQueryData<Detail | null>(queryKey, current =>
-          current?.can_edit && current.version < card.version ? { ...card, review: null } : current);
+          current?.can_edit && current.version < card.version ? { ...current, ...card, review: null } : current);
       }
       const withdrawn = change.action === 'publish' && !change.publication.published;
       const draft = change.action === 'save' && card && !card.published;

@@ -1,4 +1,4 @@
-"""Editor-only metadata for the manual catalog workflow."""
+"""Classification and editor checks for the manual catalog workflow."""
 from typing import Literal
 from uuid import UUID
 
@@ -30,9 +30,11 @@ class Review(BaseModel):
 
 # A gap (e.g. an edit by a rolled-back application) gives no proof of status
 # or authorship. Only a revision of the exact card version can supply either.
-REVISION_JOIN = """
-    LEFT JOIN hub.catalog_revisions rev ON {permission} AND rev.card_id = item.id AND rev.version = item.version
-    LEFT JOIN hub.profiles author ON author.id = rev.edited_by
+LABEL_JOIN = """
+    LEFT JOIN hub.catalog_revisions rev ON rev.card_id = item.id AND rev.version = item.version
+"""
+REVISION_JOIN = LABEL_JOIN + """
+    LEFT JOIN hub.profiles author ON {permission} AND author.id = rev.edited_by
 """
 REVISION_COLUMNS = """
     CASE WHEN item.published THEN 'published' ELSE coalesce(rev.state, 'unknown') END AS state,
@@ -70,9 +72,12 @@ def review(card: dict) -> Review:
                   tracks=card["tracks"], blockers=blockers(card), warnings=warnings)
 
 
+TRACK_NAMES = "(SELECT jsonb_object_agg(code, name) FROM hub.tracks)"
+
+
 def options(query: SessionQuery) -> EditorOptions:
     row = query.one(f"""
-        SELECT actor.id, (SELECT jsonb_object_agg(code, name) FROM hub.tracks) AS tracks FROM {EDITOR}
+        SELECT actor.id, {TRACK_NAMES} AS tracks FROM {EDITOR}
     """)
     return EditorOptions(types=CARD_TYPES, tracks=row["tracks"] or {})
 

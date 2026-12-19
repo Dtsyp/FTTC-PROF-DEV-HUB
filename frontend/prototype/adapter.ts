@@ -176,10 +176,12 @@ function adapterFor(role: Role): AxiosAdapter {
     }
     if (resource === 'catalog-cards') {
       const view = (c: Schema['CatalogCard']) => ({ ...c, favorite: teaching && c.published && favorites.has(c.id) });
-      if (read && !id) return reply({ items: cards.filter(c => c.published).map(view), can_edit: false });
+      const track_names = Object.fromEntries(plans[0].tracks.map(t => [t.code, t.name]));
+      const types = ['Курс', 'Стажировка', 'Проект', 'Грант', 'Мероприятие', 'Конференция', 'Семинар', 'Вебинар', 'Другое'];
+      if (read && !id) return reply({ items: cards.filter(c => c.published).map(view), can_edit: false, types, track_names });
       const card = cards.find(c => c.id === id);
       if (!card?.published) fail();
-      if (read) return reply(view(card));
+      if (read) return reply({ ...view(card), track_names });
       if (teaching && sub === 'favorite' && (method === 'put' || method === 'delete')) {
         if (method === 'put') favorites.add(id);
         else favorites.delete(id);
