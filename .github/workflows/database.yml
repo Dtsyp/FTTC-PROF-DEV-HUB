@@ -1,6 +1,8 @@
-name: PR tests
+name: Application tests
 
 on:
+  push:
+    branches: [main]
   pull_request:
     branches: [main]
 
