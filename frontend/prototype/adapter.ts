@@ -21,7 +21,7 @@ function summary(plan: Plan, actor: string) {
 
 // Derive the catalog part of the plan on every read, including after a mark is withdrawn.
 function detail(plan: Plan, actor: string): Plan {
-  const entries = records.filter(item => item.plan_id === plan.id).map<Schema['PlanActivity']>(item => ({
+  const entries = records.filter(item => item.active && item.plan_id === plan.id).map<Schema['PlanActivity']>(item => ({
     id: item.id, track: item.track, kind: item.kind, title: item.title, due_date: item.due_date,
     source: 'catalog', description: null, result: item.marked ? 'отмечено преподавателем' : null,
     marked: item.marked, card_id: item.card_id, version: item.version,
@@ -150,7 +150,12 @@ function adapterFor(role: Role): AxiosAdapter {
         const plan = visible.find(p => p.id === body.plan_id);
         if (!plan || !selected(plan).some(t => t.code === body.track)) fail();
         const existing = records.find(r => r.card_id === id);
-        if (existing) return reply(existing);
+        if (existing) {
+          if (existing.planning_version || existing.plan_id !== body.plan_id || existing.track !== body.track
+              || existing.kind !== body.kind || existing.due_date !== body.due_date) fail(409, 'План уже изменился.');
+          return reply(existing);
+        }
+        if (!card.published || card.version !== body.card_version || selected(plan).length < 2) fail(409);
         const record = participation(plan, card, body);
         records.unshift(record);
         return reply(record);
@@ -163,7 +168,26 @@ function adapterFor(role: Role): AxiosAdapter {
       const item = records.find(r => r.id === id);
       if (!item) fail();
       if (read) return reply(item);
-      if (method === 'put' && sub === 'mark') {
+      if (method !== 'put') fail();
+      if ((fields.planning_version ?? 0) !== item.planning_version) fail(409, 'План уже изменился.');
+      if (sub === 'cancel' || sub === 'edit' || sub === 'replan') {
+        if (item.marked || item.active === (sub === 'replan')) fail(409, 'Проверьте состояние участия.');
+        const previous = item.planning_history[item.planning_history.length - 1];
+        const plan = visible.find(p => p.id === (sub === 'replan' ? fields.plan_id : item.plan_id));
+        if (!plan || !plan.start_year) fail();
+        const track = selected(plan).find(t => t.code === (sub === 'cancel' ? item.track : fields.track));
+        if (!track || selected(plan).length < 2) fail(409, 'Проверьте треки ИПР.');
+        if (sub === 'replan' && (!item.current_card || fields.card_version !== item.current_card.version)) fail(409);
+        if (sub === 'edit' && fields.track === item.track && fields.due_date === item.due_date) return reply(item);
+        const choice = { plan_id: plan.id, start_year: plan.start_year, track: track.code, track_name: track.name,
+          kind: sub === 'replan' ? fields.kind : item.kind, due_date: sub === 'cancel' ? item.due_date : fields.due_date };
+        Object.assign(item, choice, { active: sub !== 'cancel' });
+        item.planning_history.push({ ...choice, version: ++item.planning_version, action: sub,
+          card_version: sub === 'replan' ? fields.card_version : previous.card_version, changed_at: new Date().toISOString() });
+        return reply(item);
+      }
+      if (sub === 'mark') {
+        if (!item.active) fail(409, 'План отменён.');
         if (fields.marked !== item.marked) {
           if (item.version !== fields.version) fail(409, 'Запись изменилась, обновите страницу.');
           item.marked = fields.marked;

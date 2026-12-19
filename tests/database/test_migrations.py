@@ -123,6 +123,9 @@ class MigrationTest(unittest.TestCase):
             "DELETE FROM hub.catalog_participations",
             "UPDATE hub.participation_marks SET marked = true",
             "DELETE FROM hub.participation_marks",
+            "UPDATE hub.planning_changes SET track = track",
+            "DELETE FROM hub.planning_changes",
+            "INSERT INTO hub.planning_changes (changed_at) VALUES (now())",
             "INSERT INTO hub.participation_marks (changed_at) VALUES (now())",
             "UPDATE hub.catalog_cards SET id = id",
             "INSERT INTO hub.catalog_cards (id, title) VALUES (gen_random_uuid(), 'SYN')",
@@ -249,6 +252,28 @@ class MigrationTest(unittest.TestCase):
                                           {"id": manual.id}))
             conn.execute(text("UPDATE hub.plan_activities SET description = 'SYN-DESC' WHERE id = :id"),
                          {"id": manual.id})
+        # 0009 data including descriptions, catalog snapshots and marks survives both directions.
+        alembic("downgrade", "0009_activity_description")
+        alembic("upgrade", "head")
+        with app.begin() as conn:
+            self.assertEqual(conn.execute(text("""
+                SELECT planning_version, active, marked, version FROM hub.participation_state WHERE id = :id
+            """), {"id": record}).one(), (0, True, True, 1))
+            conn.execute(text("""
+                INSERT INTO hub.planning_changes
+                    (participation_id, owner_id, version, action, plan_id, track, kind, due_date, card_version)
+                SELECT id, owner_id, 1, 'edit', plan_id, track, kind, due_date + 1, card_version
+                FROM hub.catalog_participations WHERE id = :id
+            """), {"id": record})
+        failed = subprocess.run([sys.executable, "-m", "alembic", "downgrade", "0009_activity_description"],
+                                capture_output=True, text=True)
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn("Downgrade would discard planning history", failed.stderr)
+        alembic("current", "--check-heads")
+        with migrator.begin() as conn:
+            self.assertEqual(conn.scalar(text("""
+                DELETE FROM hub.planning_changes WHERE participation_id = :id RETURNING version
+            """), {"id": record}), 1)
         failed = subprocess.run([sys.executable, "-m", "alembic", "downgrade", "0008_pilot_meetings"],
                                 capture_output=True, text=True)
         self.assertNotEqual(failed.returncode, 0)
