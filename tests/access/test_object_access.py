@@ -129,6 +129,8 @@ class ObjectAccessTest(unittest.TestCase):
         self.assertNotIn("SYN-PROJECT-A", self.check_rows(peer, "projects", []))
         self.hidden(peer, "projects/" + PROJECT, "SYN-PROJECT-A")
         path = "/api/catalog-cards/" + CARD
+        version = editor.get(path).json()["version"]
+        path += f"?version={version}"
         self.assertEqual(editor.patch(path, headers=EDIT, data={"title": "SYN-EDITED"}).status, 200)
         self.assertEqual(editor.patch(path, headers=EDIT, data={"title": "SYN\x00"}).status, 422)
         with self.db.begin() as conn:

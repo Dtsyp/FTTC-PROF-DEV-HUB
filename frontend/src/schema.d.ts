@@ -574,6 +574,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/catalog-cards/editor-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Editor Options */
+        get: operations["editor_options_api_catalog_cards_editor_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/catalog-cards/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Review Queue */
+        get: operations["review_queue_api_catalog_cards_review_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/catalog-cards/{object_id}": {
         parameters: {
             query?: never;
@@ -882,6 +916,38 @@ export interface components {
              */
             due_date: string;
         };
+        /** CardDetail */
+        CardDetail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Version */
+            version: number;
+            /** Catalog Kind */
+            catalog_kind: ("internal" | "external") | null;
+            /** Starts On */
+            starts_on: string | null;
+            /** Ends On */
+            ends_on: string | null;
+            /** Source Url */
+            source_url: string | null;
+            /** Published */
+            published: boolean;
+            /** Favorite */
+            favorite: boolean;
+            /**
+             * Time Group
+             * @enum {string}
+             */
+            time_group: "current" | "past" | "unknown";
+            /** Can Edit */
+            can_edit: boolean;
+            review?: components["schemas"]["Review"] | null;
+        };
         /** CardEdit */
         CardEdit: {
             /** Title */
@@ -945,6 +1011,10 @@ export interface components {
             ends_on: string | null;
             /** Source Url */
             source_url: string | null;
+            /** Card Type */
+            card_type?: string | null;
+            /** Tracks */
+            tracks?: string[];
         };
         /** CatalogList */
         CatalogList: {
@@ -959,6 +1029,17 @@ export interface components {
             description: string | null;
             /** Expected Description */
             expected_description: string | null;
+        };
+        /** EditorOptions */
+        EditorOptions: {
+            /** Types */
+            types: {
+                [key: string]: string[];
+            };
+            /** Tracks */
+            tracks: {
+                [key: string]: string;
+            };
         };
         /** Employee */
         Employee: {
@@ -1405,6 +1486,61 @@ export interface components {
         Result: {
             /** Result */
             result: string;
+        };
+        /** Review */
+        Review: {
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "draft" | "withdrawn" | "unknown" | "published";
+            /** Edited By */
+            edited_by: string | null;
+            /** Card Type */
+            card_type: string | null;
+            /** Tracks */
+            tracks: string[];
+            /** Blockers */
+            blockers: string[];
+            /** Warnings */
+            warnings: string[];
+        };
+        /** ReviewItem */
+        ReviewItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Version */
+            version: number;
+            /** Catalog Kind */
+            catalog_kind: ("internal" | "external") | null;
+            /** Starts On */
+            starts_on: string | null;
+            /** Ends On */
+            ends_on: string | null;
+            /** Source Url */
+            source_url: string | null;
+            /** Published */
+            published: boolean;
+            /** Favorite */
+            favorite: boolean;
+            /**
+             * Time Group
+             * @enum {string}
+             */
+            time_group: "current" | "past" | "unknown";
+            /** Can Edit */
+            can_edit: boolean;
+            review: components["schemas"]["Review"];
+        };
+        /** ReviewQueue */
+        ReviewQueue: {
+            /** Items */
+            items: components["schemas"]["ReviewItem"][];
         };
         /** TrackOption */
         TrackOption: {
@@ -2746,6 +2882,46 @@ export interface operations {
             };
         };
     };
+    editor_options_api_catalog_cards_editor_options_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditorOptions"];
+                };
+            };
+        };
+    };
+    review_queue_api_catalog_cards_review_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewQueue"];
+                };
+            };
+        };
+    };
     get_card_api_catalog_cards__object_id__get: {
         parameters: {
             query?: never;
@@ -2763,7 +2939,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CatalogCard"];
+                    "application/json": components["schemas"]["CardDetail"];
                 };
             };
             /** @description Validation Error */
@@ -2829,7 +3005,9 @@ export interface operations {
     };
     edit_title_api_catalog_cards__object_id__patch: {
         parameters: {
-            query?: never;
+            query: {
+                version: number;
+            };
             header: {
                 "X-FTTC-Action": "edit";
             };
@@ -2851,6 +3029,17 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CardTitle"];
+                };
+            };
+            /** @description Карточку изменили либо сохранение нарушает условия публикации */
+            409: {
+                headers: {
+                    /** @description Присутствует при несовпадении версии редактируемой карточки */
+                    "X-FTTC-Conflict"?: "stale-version";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogConflict"];
                 };
             };
             /** @description Validation Error */
@@ -2928,7 +3117,9 @@ export interface operations {
     };
     set_publication_api_catalog_cards__object_id__publication_put: {
         parameters: {
-            query?: never;
+            query: {
+                version: number;
+            };
             header: {
                 "X-FTTC-Action": "edit";
             };
@@ -2952,9 +3143,11 @@ export interface operations {
                     "application/json": components["schemas"]["CatalogCard"];
                 };
             };
-            /** @description Заполните обязательные поля */
+            /** @description Карточку изменили либо сохранение нарушает условия публикации */
             409: {
                 headers: {
+                    /** @description Присутствует при несовпадении версии редактируемой карточки */
+                    "X-FTTC-Conflict"?: "stale-version";
                     [name: string]: unknown;
                 };
                 content: {
