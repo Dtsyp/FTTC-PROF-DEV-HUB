@@ -20,6 +20,7 @@ from tests.http_server import server
 BASE = "http://127.0.0.1:18046"
 LOCAL = "local-login.example.toml"
 CATALOG = "/api/catalog-cards"
+SEARCH = CATALOG + "/search"
 PERSONAL = "/api/participations"
 EDIT = {"X-FTTC-Action": "edit"}
 SESSION = {"X-FTTC-Action": "session"}
@@ -534,9 +535,10 @@ class ParticipationTest(unittest.TestCase):
         self.assertTrue(node.evaluate("n => n.isConnected"))
         self.assertEqual(requests, [endpoint, BASE + CATALOG] * 2)
         page.get_by_role("button", name="Избранное", exact=True).click()
+        expect(button).to_have_attribute("aria-pressed", "true")
         # A denied write must clear the old list and its count even if the next read fails.
         self.assertEqual(self.publication(path, False).status, 200)
-        page.route(BASE + CATALOG, lambda r: r.fulfill(status=503, json={"detail": "SYN-RETRY"}), times=1)
+        page.route(BASE + SEARCH, lambda r: r.fulfill(status=503, json={"detail": "SYN-RETRY"}), times=1)
         button.click()
         expect(page.get_by_role("alert")).to_contain_text("SYN-RETRY")
         expect(row).to_have_count(0)
@@ -567,8 +569,8 @@ class ParticipationTest(unittest.TestCase):
         expect(b.locator(".calendar-lists")).to_be_visible()
         route.fulfill(response=old)
         expect(b.locator(".agenda li")).to_have_count(0)
-        b.route(BASE + CATALOG, lambda r: held.append(r), times=1)
-        with b.expect_request(BASE + CATALOG):
+        b.route(BASE + SEARCH, lambda r: held.append(r), times=1)
+        with b.expect_request(BASE + SEARCH):
             b.goto("/catalogs?favorites=true")
         expect(b.get_by_role("status")).to_be_visible()
         route = self.pending_route(b, held)
@@ -625,7 +627,7 @@ class ParticipationTest(unittest.TestCase):
         calendar, favorites = ctx.new_page(), ctx.new_page()
         pending, saved = [], []
         calendar.route(BASE + "/api/calendar", lambda r: pending.append(r), times=1)
-        favorites.route(BASE + CATALOG, lambda r: saved.append(r), times=1)
+        favorites.route(BASE + SEARCH, lambda r: saved.append(r), times=1)
         calendar.goto("/calendar")
         favorites.goto("/catalogs?favorites=true")
         old_calendar = self.pending_route(calendar, pending)

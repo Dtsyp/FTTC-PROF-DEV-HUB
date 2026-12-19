@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { useEffect, useState } from 'react';
 import { type Query, useMutation, useQuery } from '@tanstack/react-query';
 import type { Participation } from './participationApi';
 import type { components } from './schema';
@@ -10,6 +11,7 @@ export type Review = components['schemas']['Review'];
 type Queue = components['schemas']['ReviewQueue'];
 type Options = components['schemas']['EditorOptions'];
 export type Fields = components['schemas']['CatalogFields'];
+export type SearchParams = components['schemas']['CatalogSearch'];
 export type List = components['schemas']['CatalogList'];
 type Publication = components['schemas']['Publication'];
 const collection = '/catalog-cards';
@@ -27,8 +29,30 @@ export function useEditorOptions() {
   return useQuery({ queryKey: optionsKey, queryFn: ({ signal }) => readVisible<Options>(collection + '/editor-options', signal) });
 }
 
-export function useCatalogList() {
-  return useQuery({ queryKey: listKey, queryFn: ({ signal }) => readVisible<List>(collection, signal) });
+export function useCatalogList(params: SearchParams, valid: boolean) {
+  const [settled, setSettled] = useState(params.q);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettled(params.q), 250);
+    return () => window.clearTimeout(timer);
+  }, [params.q]);
+
+  const filtered = params.q || params.kind || params.dates || params.starts_on || params.ends_on
+    || params.types?.length || params.tracks?.length || params.favorites;
+  // Switch keys immediately so even a response during the debounce belongs to the old query.
+  const list = useQuery({
+    queryKey: [...listKey, params],
+    enabled: valid && (!params.q || params.q === settled),
+    queryFn: ({ signal }) => filtered
+      ? readVisible<List>(collection + '/search', signal, params)
+      : readVisible<List>(collection, signal),
+  });
+
+  // Keep only public labels while waiting. Never reuse cards, counts or editor privileges across keys.
+  const [options, setOptions] = useState<Pick<List, 'types' | 'track_names'>>({ types: [], track_names: {} });
+  useEffect(() => {
+    if (list.data) setOptions({ types: list.data.types, track_names: list.data.track_names });
+  }, [list.data]);
+  return { list, options: list.data ?? options };
 }
 
 export function useCatalogCard(id: string) {

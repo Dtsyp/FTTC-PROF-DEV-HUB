@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Bookmark } from 'lucide-react';
 import { Alert, Button, Tag } from 'antd';
 import { type Card, useCatalogCard, useCatalogChange, useCatalogList, useFavoriteChange } from './catalogApi';
-import { CatalogFilters, catalogFilters, unspecified, useCatalogHistory } from './CatalogFilters';
+import { CatalogFilters, catalogFilters, unspecified, useCatalogHistory, useCatalogPosition } from './CatalogFilters';
 import { ReviewNotes, stateNames } from './CatalogReview';
 import { RefreshButton } from './RefreshButton';
 import { ReadError } from './ReadError';
@@ -38,18 +38,16 @@ function FavoriteButton({ card, compact = false }: { card: Card; compact?: boole
 
 export function CatalogList({ teacher = false }: { teacher?: boolean }) {
   const location = useLocation();
-  const list = useCatalogList();
   const navigate = useNavigate();
-  const history = useCatalogHistory(!!list.data);
-  if (list.isPending) return <p role="status">Загружаем каталог…</p>;
-  const readError = list.isError && <ReadError error={list.error} retry={() => list.refetch()} />;
-  if (list.isError && !list.data) return readError;
-  const denied = <Alert type="warning" role="alert" title="Раздел недоступен" />;
-  if (!list.data) return denied;
+  const history = useCatalogHistory();
+  const filters = catalogFilters(location.search, history.query);
+  const { kind, favorites, url, request, error } = filters;
+  const allowed = !favorites || teacher;
+  const { list, options } = useCatalogList(request, allowed && !error);
   const data = list.data;
-  const filters = catalogFilters(location.search, data, history.query);
-  const { kind, favorites, url, items } = filters;
-  if (favorites && !teacher) return denied;
+  useCatalogPosition(!!data && !error);
+  if (!allowed || data === null) return <Alert type="warning" role="alert" title="Раздел недоступен" />;
+  const readError = list.isError && <ReadError error={list.error} retry={() => list.refetch()} />;
   const title = kind ? catalogNames[kind] : 'Каталоги возможностей';
 
   return <>
@@ -57,9 +55,9 @@ export function CatalogList({ teacher = false }: { teacher?: boolean }) {
     <div className="section-heading">
       <h1>{title}</h1>
       <div className="actions">
-        <RefreshButton refresh={list.refetch} />
-        {data.can_edit && <Link to="/catalogs/review">Очередь проверки</Link>}
-        {data.can_edit && <Link className="primary-link" to="/catalogs/new">Создать карточку</Link>}
+        {!error && <RefreshButton refresh={list.refetch} pending={list.isPending} />}
+        {data?.can_edit && <Link to="/catalogs/review">Очередь проверки</Link>}
+        {data?.can_edit && <Link className="primary-link" to="/catalogs/new">Создать карточку</Link>}
       </div>
     </div>
     <nav className="subnav"><Link aria-current={!kind ? "page" : undefined} state={history.state} to={url({ kind: '' })}>Все каталоги</Link>
@@ -67,10 +65,11 @@ export function CatalogList({ teacher = false }: { teacher?: boolean }) {
       {teacher && <Button aria-pressed={favorites} type={favorites ? 'primary' : 'default'} icon={<Bookmark size={16} />}
         onClick={() => navigate(url({ favorites: favorites ? '' : 'true' }), { state: history.state })}>Избранное</Button>}
     </nav>
-    <CatalogFilters filters={filters} data={data} history={history} />
-    {!filters.error && <>
-      <p className="count" aria-live="polite">Найдено карточек · {items.length}</p>
-      <ul className="cards">{items.map(card => <li className="panel list-card catalog-result" key={card.id}>
+    <CatalogFilters filters={filters} data={options} history={history} />
+    {!error && list.isPending && <p className="count-pending" role="status">Ищем возможности…</p>}
+    {!error && data && <>
+      <p className="count" aria-live="polite">Найдено карточек · {data.total}</p>
+      <ul className="cards">{data.items.map(card => <li className="panel list-card catalog-result" key={card.id}>
         <div className="summary">
           <div className="tags"><CatalogTag card={card} />
             <Tag>{card.card_type ?? unspecified}</Tag>
@@ -83,7 +82,7 @@ export function CatalogList({ teacher = false }: { teacher?: boolean }) {
         <div className="date-summary"><span className="meta-label">{periodNames[card.time_group]}</span><strong><Period card={card} /></strong></div>
         {teacher && card.published && <FavoriteButton card={card} compact />}
       </li>)}</ul>
-      {!items.length && <div className="panel empty">Карточек по выбранным условиям пока нет.</div>}
+      {!data.total && <div className="panel empty">Карточек по выбранным условиям пока нет.</div>}
     </>}
   </>;
 }

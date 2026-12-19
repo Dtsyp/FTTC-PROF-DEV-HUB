@@ -20,6 +20,7 @@ from tests.http_server import server
 
 BASE = "http://127.0.0.1:18036"
 API = "/api/catalog-cards"
+SEARCH = API + "/search"
 CONFIG = "local-login.example.toml"
 EDIT = {"X-FTTC-Action": "edit"}
 INTERNAL = {
@@ -63,6 +64,7 @@ class PilotCatalogTest(unittest.TestCase):
     def clear_created(self):
         with self.db.begin() as conn:
             for card_id in self.created:
+                conn.execute(text("DELETE FROM hub.catalog_favorites WHERE card_id = :id"), {"id": card_id})
                 conn.execute(text("DELETE FROM hub.catalog_cards WHERE id = :id"), {"id": card_id})
 
     def context(self, account=None):
@@ -99,6 +101,107 @@ class PilotCatalogTest(unittest.TestCase):
         self.assertEqual(reply.status, 200, reply.text())
         return [card["id"] for card in reply.json()["items"]]
 
+    def test_server_search_filters_visible_revisions_and_counts(self):
+        editor = self.context("editor").request
+        reader = self.context("teacher-a").request
+        other = self.context("teacher-b").request
+        start, edge_day, after = [(self.today + timedelta(days=i)).isoformat() for i in (1, 3, 4)]
+        first = self.create(editor, INTERNAL | {
+            "title": "SYN-43 Языковой курс 100%_\\", "starts_on": start, "ends_on": edge_day,
+            "card_type": "Курс", "tracks": ["learning", "extra_1"]})
+        second = self.create(editor, EXTERNAL | {
+            "title": "SYN-43 Языковой курс 10001", "starts_on": edge_day,
+            "card_type": "Вебинар", "tracks": ["extra_2"]})
+        unknown = self.create(editor, EXTERNAL | {"title": "SYN-43 Без даты"})
+        draft = self.create(editor, INTERNAL | {"title": "SYN-43 Языковой курс 100%_"})
+        for key in (first, second, unknown):
+            self.publish(editor, key)
+
+        def matches(client=reader, **filters):
+            reply = client.post(SEARCH, data={"q": "SYN-43"} | filters)
+            self.assertEqual(reply.status, 200, reply.text())
+            self.assertEqual(reply.headers["cache-control"], "no-store")
+            result = reply.json()
+            self.assertEqual(result["total"], len(result["items"]))
+            self.assertEqual(result["track_names"]["learning"], "Learning")
+            for item in result["items"]:
+                self.assertFalse({"review", "edited_by", "actor_id", "blockers"} & item.keys())
+            return [item["id"] for item in result["items"]]
+
+        self.assertEqual(self.context().request.post(SEARCH, data={}).status, 401)
+        self.assertEqual(matches(), [first, second, unknown])
+        self.assertEqual(matches(dates="current"), [first, second])
+        self.assertEqual(matches(dates="past"), [])
+        self.assertIn(draft, matches(editor))
+        self.assertEqual(matches(q="КУРС  языковой SYN-43"), [first, second])
+        for symbol in ("%", "_", "\\"):
+            self.assertEqual(matches(q="SYN-43 " + symbol), [first])
+        self.assertEqual(matches(kind="external"), [second, unknown])
+        self.assertEqual(matches(dates="unknown", types=["none"], tracks=["none"]), [unknown])
+        self.assertEqual(matches(ends_on=start), [first])
+        self.assertEqual(matches(starts_on=after), [])
+        edge = dict(starts_on=edge_day, ends_on=edge_day, types=["Курс", "Вебинар"])
+        self.assertEqual(matches(**edge, tracks=["extra_1", "extra_2"]), [first, second])
+        self.assertEqual(matches(**edge, tracks=["extra_1"]), [first])
+        self.assertEqual(matches(**edge, tracks=["extra_3"]), [])
+        self.assertEqual(matches(types=["unknown"]), [])
+        self.assertEqual(reader.put(f"{API}/{first}/favorite", headers=EDIT).status, 204)
+        self.assertEqual(matches(favorites=True, **edge), [first])
+        self.assertEqual(matches(other, favorites=True, **edge), [])
+        self.publish(editor, first, False)
+        self.assertEqual(matches(favorites=True), [])
+        self.assertEqual(matches(**edge), [second])
+        self.assertEqual(reader.get(f"{API}/{first}").status, 404)
+        for invalid in ({"kind": "other"}, {"q": "a" * 301}, {"q": "\x00"}, {"tracks": ["\x00"]},
+                        {"dates": "unknown", "starts_on": "2027-02-01"}, {"ends_on": "2027-02-29"},
+                        {"starts_on": "1672531200"},
+                        {"starts_on": "2027-02-12", "ends_on": "2027-02-11"}, {"can_edit": True}):
+            self.assertEqual(reader.post(SEARCH, data=invalid).status, 422)
+
+    def test_server_search_late_response_and_retry(self):
+        editor = self.context("editor").request
+        first = self.create(editor, INTERNAL | {"title": "SYN-43 Первый"})
+        second = self.create(editor, INTERNAL | {"title": "SYN-43 Второй"})
+        for key in (first, second):
+            self.publish(editor, key)
+        page = self.context("teacher-a").new_page()
+        requests = []
+        page.on("request", lambda r: requests.append(r) if r.url.startswith(BASE + API) else None)
+        page.goto("/catalogs?kind=internal")
+        rows = page.locator(".catalog-result")
+        expect(rows.filter(has_text="SYN-43 Второй")).to_be_visible()
+        self.assertEqual([r.url for r in requests], [BASE + SEARCH])
+        search = page.get_by_label("Поиск по названию")
+        field = search.element_handle()
+        held = []
+
+        def hold_first(route):
+            held.append((route, route.fetch()))
+            page.evaluate("window.searchResponseReady = true")
+
+        page.route(BASE + SEARCH, hold_first, times=1)
+        search.fill("Первый")
+        page.wait_for_function("window.searchResponseReady === true")
+        pending, old = held[0]
+        self.assertEqual([r["id"] for r in old.json()["items"]], [first])
+        expect(page.locator(".count")).to_have_count(0)
+        expect(rows).to_have_count(0)
+        self.publish(editor, first, False)
+        search.fill("Второй")
+        expect(rows).to_have_count(1)
+        expect(rows.first).to_contain_text("SYN-43 Второй")
+        pending.fulfill(response=old)
+        page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+        expect(rows.first).to_contain_text("SYN-43 Второй")
+        page.route(BASE + SEARCH, lambda route: route.fulfill(status=503), times=1)
+        search.fill("Первый")
+        retry = page.get_by_role("button", name="Повторить запрос")
+        expect(retry).to_be_visible()
+        expect(rows).to_have_count(0)
+        retry.click()
+        expect(page.locator(".count")).to_contain_text("· 0")
+        self.assertTrue(field.evaluate("node => node.isConnected"))
+
     def test_discovery_intersection_history_and_visibility(self):
         editor = self.context("editor").request
         teacher = self.context("teacher-a")
@@ -132,13 +235,15 @@ class PilotCatalogTest(unittest.TestCase):
         page.set_viewport_size({"width": 390, "height": 740})
         page.goto("/catalogs")
         search = page.get_by_label("Поиск по названию")
-        expect(search).to_be_visible()
+        expect(page.locator(".count")).to_be_visible()
         rows = page.locator(".catalog-result")
         traffic = []
-        page.on("request", lambda r: traffic.append(r.url) if r.resource_type in ("document", "xhr") else None)
+        page.on("request", lambda r: traffic.append(r) if r.resource_type in ("document", "xhr") else None)
         search.press_sequentially("ЯЗЫКАМ   методы")
         expect(search).to_have_value("ЯЗЫКАМ   методы")
         expect(rows).to_have_count(4)
+        self.assertEqual([(r.method, r.url) for r in traffic], [("POST", BASE + SEARCH)])
+        self.assertEqual(traffic[0].post_data_json["q"], "ЯЗЫКАМ   методы")
         begin = page.get_by_label("С даты", exact=True)
         end = page.get_by_label("По дату включительно")
         begin.fill(edge)
@@ -164,7 +269,9 @@ class PilotCatalogTest(unittest.TestCase):
         expect(rows.first).to_contain_text("Вебинар")
         choose("Треки", "Тестовый трек 1")
         expect(rows).to_have_count(2)
-        self.assertEqual(traffic, [])
+        self.assertTrue(all(r.url == BASE + SEARCH and r.resource_type == "xhr" for r in traffic))
+        self.assertEqual(traffic[-1].post_data_json["tracks"], ["extra_2", "extra_1"])
+        self.assertEqual(traffic[-1].post_data_json["types"], ["Курс", "Вебинар"])
         self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
         saved = page.url
         page.evaluate("window.scrollTo(0,document.body.scrollHeight)")
@@ -220,10 +327,11 @@ class PilotCatalogTest(unittest.TestCase):
         page = ctx.new_page()
         page.goto("/catalogs")
         search = page.get_by_label("Поиск по названию")
-        search.press_sequentially("мастерская")
+        with page.expect_response(BASE + SEARCH):
+            search.press_sequentially("мастерская")
         item = page.locator(f'a[href="/catalogs/{draft}"]')
         expect(item).to_be_visible()
-        page.route(BASE + API, lambda route: route.fulfill(status=503), times=1)
+        page.route(BASE + SEARCH, lambda route: route.fulfill(status=503), times=1)
         page.get_by_role("button", name="Обновить", exact=True).click()
         retry = page.get_by_role("button", name="Повторить запрос")
         expect(retry).to_be_visible()
@@ -256,26 +364,29 @@ class PilotCatalogTest(unittest.TestCase):
         field = search.element_handle()
         dates = page.get_by_role("combobox", name="Даты", exact=True)
         dates.select_option("unknown")
+        expect(item).to_be_visible()
         requests = []
         page.on("request", lambda r: requests.append(r.url) if r.resource_type in ("document", "xhr") else None)
         page.get_by_role("link", name="Возможности ИТМО", exact=True).click()
         expect(page.get_by_role("heading", name="Возможности ИТМО", exact=True)).to_be_visible()
         expect(dates).to_have_value("unknown")
         dates.select_option("past")
+        expect(page.locator(".count")).to_contain_text("· 0")
         expect(item).to_have_count(0)
         page.go_back()
         expect(dates).to_have_value("unknown")
         expect(item).to_be_visible()
         expect(search).to_have_value("Весенняя")
         self.assertTrue(field.evaluate("node => node.isConnected"))
-        self.assertEqual(requests, [])
+        self.assertTrue(requests and all(url == BASE + SEARCH for url in requests))
+        requests.clear()
 
         # Hold one real response so we can inspect the intermediate frame without a timer.
         self.publish(editor, card, False)
         held = []
-        page.route(BASE + API, lambda route: held.append(route))
+        page.route(BASE + SEARCH, lambda route: held.append(route))
         refresh = page.get_by_role("button", name="Обновить", exact=True)
-        with page.expect_request(BASE + API):
+        with page.expect_request(BASE + SEARCH):
             refresh.click()
         expect(refresh).to_have_attribute("aria-busy", "true")
         expect(item).to_be_visible()
@@ -284,7 +395,7 @@ class PilotCatalogTest(unittest.TestCase):
         held[0].continue_()
         expect(refresh).to_have_attribute("aria-busy", "false")
         expect(item).to_have_count(0)
-        self.assertEqual(requests, [BASE + API])
+        self.assertEqual(requests, [BASE + SEARCH])
         self.assertTrue(field.evaluate("node => node.isConnected"))
 
     def test_existing_id_lifecycle_and_denied_writes(self):

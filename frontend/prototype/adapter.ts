@@ -34,6 +34,24 @@ function detail(plan: Plan, actor: string): Plan {
     activities: [...plan.activities, ...entries].sort((a, b) => a.due_date.localeCompare(b.due_date)) };
 }
 
+// The standalone demo has no FastAPI. Mirror the search endpoint only in this adapter.
+function searchCards(items: Schema['CatalogCard'][], filters: Schema['CatalogSearch']) {
+  const { kind, favorites, dates, starts_on, ends_on, types = [], tracks = [], q } = filters;
+  const words = q.toLocaleLowerCase('ru').split(/\s+/).filter(Boolean);
+  return items.filter(card => {
+    if (kind && card.catalog_kind !== kind) return false;
+    if (favorites && !card.favorite) return false;
+    if (dates && card.time_group !== dates) return false;
+    if (starts_on && (!card.starts_on || (card.ends_on ?? card.starts_on) < starts_on)) return false;
+    if (ends_on && (!card.starts_on || card.starts_on > ends_on)) return false;
+    if (types.length && !types.includes(card.card_type ?? 'none')) return false;
+    const labels = card.tracks.length ? card.tracks : ['none'];
+    if (tracks.length && !labels.some(code => tracks.includes(code))) return false;
+    const title = card.title.toLocaleLowerCase('ru');
+    return words.every(word => title.includes(word));
+  });
+}
+
 function adapterFor(role: Role): AxiosAdapter {
   const teaching = role === 'teacher';
   const actor = teaching ? teacher : supervisor;
@@ -178,7 +196,11 @@ function adapterFor(role: Role): AxiosAdapter {
       const view = (c: Schema['CatalogCard']) => ({ ...c, favorite: teaching && c.published && favorites.has(c.id) });
       const track_names = Object.fromEntries(plans[0].tracks.map(t => [t.code, t.name]));
       const types = ['Курс', 'Стажировка', 'Проект', 'Грант', 'Мероприятие', 'Конференция', 'Семинар', 'Вебинар', 'Другое'];
-      if (read && !id) return reply({ items: cards.filter(c => c.published).map(view), can_edit: false, types, track_names });
+      if ((read && !id) || (method === 'post' && id === 'search')) {
+        const visibleCards = cards.filter(c => c.published).map(view);
+        const items = read ? visibleCards : searchCards(visibleCards, fields);
+        return reply({ ...list(items), can_edit: false, types, track_names });
+      }
       const card = cards.find(c => c.id === id);
       if (!card?.published) fail();
       if (read) return reply({ ...view(card), track_names });

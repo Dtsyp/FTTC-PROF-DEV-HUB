@@ -19,3 +19,4 @@
   .discovery-fields input[type=date] { padding-inline: 5px; }
   .active-filters { flex-wrap: wrap; }
 }
+.count-pending { margin: 1.2rem 0; color: var(--muted); font-size: .85rem; }

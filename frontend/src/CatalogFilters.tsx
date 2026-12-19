@@ -2,7 +2,7 @@ import { createContext, useContext, useLayoutEffect, useRef, useState, type Reac
 import { useLocation, useNavigate } from 'react-router';
 import { Alert, Button, Input, Select, Tag } from 'antd';
 import { RotateCcw, Search } from 'lucide-react';
-import type { Card, List } from './catalogApi';
+import type { List, SearchParams } from './catalogApi';
 import { catalogNames, periodNames } from './labels';
 import './catalogFilters.css';
 
@@ -16,8 +16,7 @@ function validDay(day: string) {
   return Number.isFinite(value.getTime()) && value.toISOString().slice(0, 10) === day;
 }
 
-// Use the server's Moscow day groups and order. Calendar dates have no UTC offset.
-export function catalogFilters(search: string, data: List, query: string) {
+export function catalogFilters(search: string, query: string) {
   const params = new URLSearchParams(search);
   const category = params.get('kind');
   const kind = category === 'internal' || category === 'external' ? category : null;
@@ -26,28 +25,16 @@ export function catalogFilters(search: string, data: List, query: string) {
   const dates = Object.hasOwn(periodNames, group) ? group as keyof typeof periodNames : '';
   const from = params.get('from') ?? '';
   const to = params.get('to') ?? '';
-  const words = query.toLocaleLowerCase('ru').split(/\s+/).filter(Boolean);
   const types = [...new Set(params.getAll('type'))];
   const tracks = [...new Set(params.getAll('track'))];
   const error = !validDay(from) || !validDay(to) ? 'Проверьте даты начала и окончания периода.'
     : from && to && from > to ? 'Дата окончания не может быть раньше начала периода.'
     : dates === 'unknown' && (from || to) ? 'Для поиска без даты очистите границы периода.' : '';
 
-  function matches(card: Card) {
-    if (kind && card.catalog_kind !== kind) return false;
-    if (favorites && !(card.published && card.favorite)) return false;
-    if (dates && card.time_group !== dates) return false;
-    if (from || to) {
-      if (!card.starts_on) return false;
-      if (from && (card.ends_on ?? card.starts_on) < from) return false;
-      if (to && card.starts_on > to) return false;
-    }
-    if (types.length && !types.includes(card.card_type ?? missing)) return false;
-    const labels = card.tracks.length ? card.tracks : [missing];
-    if (tracks.length && !labels.some(code => tracks.includes(code))) return false;
-    const title = card.title.toLocaleLowerCase('ru');
-    return words.every(word => title.includes(word));
-  }
+  const request: SearchParams = {
+    q: query.trim(), kind, favorites, dates: dates || null,
+    starts_on: from || null, ends_on: to || null, types, tracks,
+  };
 
   function url(changes: Record<string, string | string[]>) {
     const next = new URLSearchParams(params);
@@ -57,14 +44,13 @@ export function catalogFilters(search: string, data: List, query: string) {
     }
     return { search: next.toString() };
   }
-  return { kind, favorites, dates, from, to, query, types, tracks, error, url,
-    items: error ? [] : data.items.filter(matches) } as const;
+  return { kind, favorites, dates, from, to, query, types, tracks, error, url, request } as const;
 }
 
 type Filters = ReturnType<typeof catalogFilters>;
 
 export function CatalogFilters({ filters, data, history }: {
-  filters: Filters; data: List; history: ReturnType<typeof useCatalogHistory>;
+  filters: Filters; data: Pick<List, 'types' | 'track_names'>; history: ReturnType<typeof useCatalogHistory>;
 }) {
   const { kind, favorites, dates, from, to, query, types, tracks, error, url } = filters;
   const navigate = useNavigate();
@@ -84,7 +70,7 @@ export function CatalogFilters({ filters, data, history }: {
   return <section className="panel discovery" aria-label="Фильтры каталога">
     <div className="discovery-fields">
       <label className="search-title">Поиск по названию
-        <Input prefix={<Search size={17} />} placeholder="Одно или несколько слов" value={query}
+        <Input prefix={<Search size={17} />} maxLength={300} placeholder="Одно или несколько слов" value={query}
           onChange={event => history.input(event.target.value)} onBlur={history.finishInput} allowClear />
       </label>
       <div className="facet"><span>Тип возможности</span>
@@ -134,10 +120,10 @@ function remember<T>(entries: Map<string, T>, key: string, value: T) {
   entries.set(key, value);
 }
 
-export function useCatalogHistory(ready: boolean) {
+export function useCatalogHistory() {
   const { key, state, search } = useLocation();
   const navigate = useNavigate();
-  const { searches, positions } = useContext(HistoryContext)!;
+  const { searches } = useContext(HistoryContext)!;
   const typing = useRef<string | null>(null);
   const [query, setQuery] = useState(() => searches.get(state?.searchKey) ?? '');
 
@@ -145,13 +131,6 @@ export function useCatalogHistory(ready: boolean) {
     if (typing.current !== state?.searchKey) typing.current = null;
     setQuery(searches.get(state?.searchKey) ?? '');
   }, [key, state, searches]);
-
-  useLayoutEffect(() => {
-    if (!ready) return;
-    const top = positions.get(key);
-    if (top !== undefined) window.scrollTo(0, top);
-    return () => remember(positions, key, window.scrollY);
-  }, [key, ready, positions]);
 
   // Push once per edit, then update synchronously without racing router transitions.
   function input(value: string) {
@@ -162,4 +141,15 @@ export function useCatalogHistory(ready: boolean) {
     typing.current = searchKey;
   }
   return { query, input, state, finishInput: () => { typing.current = null; } };
+}
+
+export function useCatalogPosition(ready: boolean) {
+  const { key } = useLocation();
+  const { positions } = useContext(HistoryContext)!;
+  useLayoutEffect(() => {
+    if (!ready) return;
+    const top = positions.get(key);
+    if (top !== undefined) window.scrollTo(0, top);
+    return () => remember(positions, key, window.scrollY);
+  }, [key, ready, positions]);
 }

@@ -1,16 +1,17 @@
 """Manually curated catalog cards and their publication lifecycle."""
+import re
 from datetime import date
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, StringConstraints, field_validator, model_validator
 from sqlalchemy import Engine
 from sqlalchemy.exc import IntegrityError
 
 from .catalog_review import (
-    CARD_TYPES, EDITOR, LABEL_JOIN, TRACK_NAMES, REVISION_COLUMNS, REVISION_JOIN, EditorOptions, Review, check_labels, lock_card,
-    options, record, require_ready, review,
+    CARD_TYPES, EDITOR, LABEL_JOIN, REVISION_COLUMNS, REVISION_JOIN, TRACK_NAMES,
+    EditorOptions, Review, check_labels, lock_card, options, record, require_ready, review,
 )
 from .auth import EDIT_HEADER, edit_action
 from .scope import SessionQuery, session_query
@@ -84,7 +85,40 @@ class ReviewQueue(BaseModel):
     items: list[ReviewItem]
 
 
+FilterValue = Annotated[str, StringConstraints(min_length=1, max_length=100, pattern=r"^[^\x00]+$")]
+
+
+class CatalogSearch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    q: str = Field(default="", max_length=300, pattern=r"^[^\x00]*$")
+    kind: CatalogKind | None = None
+    favorites: bool = Field(default=False, strict=True)
+    dates: Literal["current", "past", "unknown"] | None = None
+    starts_on: date | None = None
+    ends_on: date | None = None
+    types: list[FilterValue] = Field(default_factory=list, max_length=32)
+    tracks: list[FilterValue] = Field(default_factory=list, max_length=32)
+
+    @field_validator("starts_on", "ends_on", mode="before")
+    @classmethod
+    def calendar_day(cls, value):
+        if value is None:
+            return None
+        if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+            raise ValueError("Укажите календарную дату в формате ГГГГ-ММ-ДД")
+        return value
+
+    @model_validator(mode="after")
+    def valid_dates(self) -> Self:
+        if self.starts_on and self.ends_on and self.starts_on > self.ends_on:
+            raise ValueError("Дата окончания не может быть раньше начала периода")
+        if self.dates == "unknown" and (self.starts_on or self.ends_on):
+            raise ValueError("Для поиска без даты очистите границы периода")
+        return self
+
+
 class CatalogList(BaseModel):
+    total: int
     types: list[str]
     track_names: dict[str, str]
     items: list[CatalogCard]
@@ -133,28 +167,53 @@ def write_card(query: SessionQuery, statement: str, **params):
         raise
 
 
+def find_cards(query: SessionQuery, filters: CatalogSearch) -> dict:
+    # Outer actor row preserves permissions and dictionaries for an empty result.
+    # pg_c_utf8 (PostgreSQL 17) gives consistent Cyrillic case mapping even under C.
+    result = query.one(f"""
+        SELECT viewer.id, viewer.can_edit, coalesce({TRACK_NAMES}, '{{}}') AS track_names, ARRAY(
+            SELECT to_jsonb(card) FROM (
+                SELECT {CARD_COLUMNS}, rev.card_type, coalesce(rev.tracks, '{{}}') AS tracks
+                FROM hub.catalog_cards item {LABEL_JOIN} WHERE {VISIBLE}
+            ) card
+            WHERE (CAST(:kind AS text) IS NULL OR card.catalog_kind = :kind)
+              AND (NOT :favorites OR card.favorite)
+              AND (CAST(:dates AS text) IS NULL OR card.time_group = :dates)
+              AND (CAST(:starts_on AS date) IS NULL OR coalesce(card.ends_on, card.starts_on) >= :starts_on)
+              AND (CAST(:ends_on AS date) IS NULL OR card.starts_on <= :ends_on)
+              AND (cardinality(CAST(:types AS text[])) = 0
+                   OR coalesce(card.card_type, 'none') = ANY(CAST(:types AS text[])))
+              AND (cardinality(CAST(:tracks AS text[])) = 0 OR card.tracks && CAST(:tracks AS text[])
+                   OR (cardinality(card.tracks) = 0 AND 'none' = ANY(CAST(:tracks AS text[]))))
+              AND NOT EXISTS (
+                  SELECT FROM unnest(CAST(:words AS text[])) AS tokens(word)
+                  WHERE strpos(lower(card.title COLLATE "pg_c_utf8"), lower(word COLLATE "pg_c_utf8")) = 0
+              )
+            ORDER BY CASE card.time_group WHEN 'current' THEN 0 WHEN 'past' THEN 1 ELSE 2 END,
+                     CASE WHEN card.time_group = 'current' THEN card.starts_on END,
+                     CASE WHEN card.time_group = 'past' THEN card.starts_on END DESC,
+                     card.id
+        ) AS items FROM ({VIEWER}) viewer
+    """, words=filters.q.split(), **filters.model_dump(exclude={"q"}))
+    result["types"] = list(dict.fromkeys(t for group in CARD_TYPES.values() for t in group))
+    result["total"] = len(result["items"])
+    return result
+
+
 def catalog_router(engine: Engine | None) -> APIRouter:
     router = APIRouter(prefix="/api/catalog-cards")
     edit = [Depends(edit_action)]
 
     @router.get("", response_model=CatalogList)
     def list_cards(request: Request):
-        # The outer actor row retains editor capability even when its catalog is empty.
         with session_query(engine, request) as query:
-            result = query.one(f"""
-                SELECT viewer.id, viewer.can_edit, coalesce({TRACK_NAMES}, '{{}}') AS track_names, ARRAY(
-                    SELECT to_jsonb(card) FROM (
-                        SELECT {CARD_COLUMNS}, rev.card_type, coalesce(rev.tracks, '{{}}') AS tracks
-                        FROM hub.catalog_cards item {LABEL_JOIN} WHERE {VISIBLE}
-                    ) card
-                    ORDER BY CASE card.time_group WHEN 'current' THEN 0 WHEN 'past' THEN 1 ELSE 2 END,
-                             CASE WHEN card.time_group = 'current' THEN card.starts_on END,
-                             CASE WHEN card.time_group = 'past' THEN card.starts_on END DESC,
-                             card.id
-                ) AS items FROM ({VIEWER}) viewer
-            """)
-            result["types"] = list(dict.fromkeys(t for group in CARD_TYPES.values() for t in group))
-            return result
+            return find_cards(query, CatalogSearch())
+
+    @router.post("/search", response_model=CatalogList)
+    def search_cards(request: Request, body: CatalogSearch):
+        # Read only. Keep the free-text query out of browser history and URL logs.
+        with session_query(engine, request) as query:
+            return find_cards(query, body)
 
     @router.get("/editor-options", response_model=EditorOptions)
     def editor_options(request: Request):
