@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import type { components } from './schema';
-import { assertCurrentSession, http, queryClient, readVisible } from './session';
+import { offline, assertCurrentSession, http, queryClient, readVisible } from './session';
 
 export type Participation = components['schemas']['Participation'];
 type Plan = components['schemas']['ParticipationPlan'];
@@ -50,11 +50,12 @@ export function useParticipationChange() {
       return data;
     },
     onSuccess: async item => {
+      void queryClient.invalidateQueries({ queryKey: ['plans'] });
       await queryClient.cancelQueries({ queryKey: key });
       assertCurrentSession();
       queryClient.setQueryData(detailKey(item.id), item);
       // Other tabs re-read their own authorized projections. Only the signal is shared.
-      try { localStorage.setItem(changeKey, crypto.randomUUID()); }
+      try { if (!offline) localStorage.setItem(changeKey, crypto.randomUUID()); }
       catch { /* The plan can still be reloaded when localStorage is unavailable. */ }
       await queryClient.invalidateQueries({ queryKey: key });
     },

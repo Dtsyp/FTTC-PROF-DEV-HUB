@@ -62,6 +62,14 @@ def create_app(*, local_login: bool = False) -> FastAPI:
 
     static = Path(__file__).parent / "static"
 
+    @api.get("/", include_in_schema=False)
+    def start_page():
+        if engine is None:
+            return FileResponse(static / "index.html", headers={"Cache-Control": "no-cache"})
+        return frontend_page()
+
+    @api.get("/plans", include_in_schema=False)
+    @api.get("/team", include_in_schema=False)
     @api.get("/meetings", include_in_schema=False)
     @api.get("/meetings/{object_id:uuid}", include_in_schema=False)
     @api.get("/portfolio", include_in_schema=False)

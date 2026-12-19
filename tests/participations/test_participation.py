@@ -183,6 +183,10 @@ class ParticipationTest(unittest.TestCase):
         record = ids.pop()
         self.assertEqual(len(self.db_state(card["id"])), 1)
         self.assert_projections(a.request, plan, record, False)
+        activity_path = f"/api/plans/{plan}/activities/{record}"
+        self.assertIsNone(a.request.get(activity_path).json()["description"])
+        self.assertEqual(a.request.put(activity_path + "/description", headers=EDIT,
+                                       data={"description": "SYN", "expected_description": None}).status, 404)
 
         mark = {"marked": True, "version": 0}
         personal = f"{PERSONAL}/{record}"

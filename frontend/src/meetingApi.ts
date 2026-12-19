@@ -31,9 +31,17 @@ export function useMeetingAttempt(profile: string, employee: string, plan: strin
   return data?.profile === profile && data.employee === employee && data.body.plan_id === plan ? data : null;
 }
 
+const employeesKey = (profile: string) => ['meetings', profile, 'employees'];
+const yearsKey = (profile: string, employee: string) => ['meetings', profile, employee, 'years'];
+
+// A denied child read can mean reassignment. Recheck the visible selectors immediately.
+function recheckEmployees(profile: string) {
+  void queryClient.invalidateQueries({ queryKey: employeesKey(profile) });
+}
+
 export function useMeetingEmployees(profile: string) {
   return useQuery({
-    queryKey: ['meetings', profile, 'employees'],
+    queryKey: employeesKey(profile),
     queryFn: async ({ signal }) => {
       const data = await readVisible<Schema['EmployeeList']>('/employees', signal);
       const attempt = currentAttempt();
@@ -45,9 +53,10 @@ export function useMeetingEmployees(profile: string) {
 
 export function useAnnualOptions(profile: string, employee: string) {
   return useQuery({
-    queryKey: ['meetings', profile, employee, 'years'],
+    queryKey: yearsKey(profile, employee),
     queryFn: async ({ signal }) => {
       const data = await readVisible<Schema['AnnualOptions']>(employeeUrl(employee) + '/annual-plans', signal);
+      if (!data) recheckEmployees(profile);
       const attempt = currentAttempt();
       if (attempt?.profile === profile && attempt.employee === employee &&
           !data?.items.some(item => item.id === attempt.body.plan_id)) clearMeetingAttempt();
@@ -61,8 +70,12 @@ export function useAnnualComparison(profile: string, employee: string, plan: str
     queryKey: ['meetings', profile, employee, 'plan', plan],
     queryFn: async ({ signal }) => {
       const data = await readVisible<Schema['AnnualPlan']>(employeeUrl(employee) + '/annual-plans/' + encodeURIComponent(plan), signal);
-      const attempt = currentAttempt();
-      if (!data && attempt?.profile === profile && attempt.employee === employee && attempt.body.plan_id === plan) clearMeetingAttempt();
+      if (!data) {
+        const attempt = currentAttempt();
+        if (attempt?.profile === profile && attempt.employee === employee && attempt.body.plan_id === plan) clearMeetingAttempt();
+        recheckEmployees(profile);
+        void queryClient.invalidateQueries({ queryKey: yearsKey(profile, employee) });
+      }
       return data;
     },
   });
@@ -71,7 +84,11 @@ export function useAnnualComparison(profile: string, employee: string, plan: str
 export function useMeetingHistory(profile: string, employee: string) {
   return useQuery({
     queryKey: historyKey(profile, employee),
-    queryFn: ({ signal }) => readVisible<Schema['MeetingHistory']>(employeeUrl(employee) + '/meetings', signal),
+    queryFn: async ({ signal }) => {
+      const data = await readVisible<Schema['MeetingHistory']>(employeeUrl(employee) + '/meetings', signal);
+      if (!data) recheckEmployees(profile);
+      return data;
+    },
   });
 }
 

@@ -12,9 +12,12 @@ export const queryClient = new QueryClient({
 });
 
 export const http = axios.create({ baseURL: '/api', adapter: 'xhr', timeout: 15_000 });
+declare const __FTTC_PREVIEW__: boolean;
+export const offline = typeof __FTTC_PREVIEW__ !== 'undefined' && __FTTC_PREVIEW__;
 const changeKey = 'fttc-session-change';
 
 function sessionMarker() {
+  if (offline) return null;
   try { return localStorage.getItem(changeKey); }
   catch { return null; }
 }
@@ -22,6 +25,27 @@ function sessionMarker() {
 const initialMarker = sessionMarker();
 let closed = false;
 let profileId: string | undefined;
+
+export function resetPreview() {
+  if (offline) profileId = undefined;
+}
+
+export async function changeSession(account?: string) {
+  const response = await http.post(account ? '/auth/local-login' : '/auth/logout',
+    account ? { account } : undefined, { timeout: 5000, headers: { 'X-FTTC-Action': 'session' } });
+  if (response.status !== 204) throw new Error('Смена профиля не подтверждена');
+  closeSession();
+  try { localStorage.setItem(changeKey, crypto.randomUUID()); }
+  catch {
+    if ('BroadcastChannel' in window) {
+      const channel = new BroadcastChannel(changeKey);
+      channel.postMessage('changed');
+      channel.close();
+    }
+  }
+  if (account) location.reload();
+  else location.replace('/');
+}
 
 function closeSession() {
   if (closed) return;
@@ -44,9 +68,9 @@ export function assertCurrentSession() {
 }
 
 window.addEventListener('storage', event => {
-  if (event.key === changeKey || event.key === null) restartSession();
+  if (!offline && (event.key === changeKey || event.key === null)) restartSession();
 });
-if ('BroadcastChannel' in window) {
+if (!offline && 'BroadcastChannel' in window) {
   const channel = new BroadcastChannel(changeKey);
   channel.addEventListener('message', restartSession);
   window.addEventListener('pagehide', () => channel.close());

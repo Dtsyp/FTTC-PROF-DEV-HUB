@@ -92,6 +92,50 @@ class PilotCatalogTest(unittest.TestCase):
         self.assertEqual(reply.status, 200, reply.text())
         return [card["id"] for card in reply.json()["items"]]
 
+    def test_refresh_keeps_filters_and_current_list_until_response(self):
+        editor = self.context("editor").request
+        card = self.create(editor, INTERNAL)
+        self.publish(editor, card)
+        page = self.context("teacher-a").new_page()
+        page.goto("/catalogs")
+        item = page.get_by_role("link", name=INTERNAL["title"], exact=True)
+        expect(item).to_be_visible()
+        search = page.get_by_label("Поиск по названию")
+        search.fill("Весенняя")
+        field = search.element_handle()
+        dates = page.get_by_role("combobox", name="Даты", exact=True)
+        dates.select_option("unknown")
+        requests = []
+        page.on("request", lambda r: requests.append(r.url) if r.resource_type in ("document", "xhr") else None)
+        page.get_by_role("link", name="Возможности ИТМО", exact=True).click()
+        expect(page.get_by_role("heading", name="Возможности ИТМО", exact=True)).to_be_visible()
+        expect(dates).to_have_value("unknown")
+        dates.select_option("past")
+        expect(item).to_have_count(0)
+        page.go_back()
+        expect(dates).to_have_value("unknown")
+        expect(item).to_be_visible()
+        expect(search).to_have_value("Весенняя")
+        self.assertTrue(field.evaluate("node => node.isConnected"))
+        self.assertEqual(requests, [])
+
+        # Hold one real response so we can inspect the intermediate frame without a timer.
+        self.publish(editor, card, False)
+        held = []
+        page.route(BASE + API, lambda route: held.append(route))
+        refresh = page.get_by_role("button", name="Обновить", exact=True)
+        with page.expect_request(BASE + API):
+            refresh.click()
+        expect(refresh).to_have_attribute("aria-busy", "true")
+        expect(item).to_be_visible()
+        expect(search).to_have_value("Весенняя")
+        self.assertEqual(len(held), 1)
+        held[0].continue_()
+        expect(refresh).to_have_attribute("aria-busy", "false")
+        expect(item).to_have_count(0)
+        self.assertEqual(requests, [BASE + API])
+        self.assertTrue(field.evaluate("node => node.isConnected"))
+
     def test_existing_id_lifecycle_and_denied_writes(self):
         editor = self.context("editor").request
         reader = self.context("teacher-a").request

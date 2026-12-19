@@ -124,6 +124,27 @@ class ProjectBoardTest(unittest.TestCase):
         if directory := os.getenv("FTTC_PROJECT_SCREENSHOTS"):
             page.screenshot(path=Path(directory) / f"35-{name}.png", full_page=True, animations="disabled")
 
+    def test_switch_list_keeps_navigation_and_hides_private_rows(self):
+        ctx = self.context("teacher-a")
+        draft = ctx.request.post(API, headers=EDIT, data=FIELDS).json()
+        self.remove_at_cleanup(draft["id"])
+        page = ctx.new_page()
+        page.goto("/projects?mine=true")
+        item = page.get_by_role("link", name=TITLE, exact=True)
+        expect(item).to_be_visible()
+        tabs = page.locator(".subnav").element_handle()
+        held = []
+        page.route(BASE + API, lambda route: held.append(route))
+        with page.expect_request(BASE + API):
+            page.get_by_role("link", name="Все проекты").click()
+        expect(page.get_by_text("Загружаем проекты…")).to_be_visible()
+        expect(item).to_have_count(0)
+        expect(page.get_by_role("heading", name="Доска проектов")).to_be_visible()
+        self.assertTrue(tabs.evaluate("node => node.isConnected"))
+        held[0].continue_()
+        expect(page.get_by_text("Загружаем проекты…")).to_have_count(0)
+        expect(item).to_have_count(0)
+
     def test_two_browser_profiles_one_project(self):
         author_ctx, peer_ctx = self.context(), self.context()
         author, colleague = author_ctx.new_page(), peer_ctx.new_page()
