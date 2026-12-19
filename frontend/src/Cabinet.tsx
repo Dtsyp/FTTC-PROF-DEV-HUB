@@ -17,6 +17,7 @@ import { CardForm } from './CardForm';
 import { CatalogHistory } from './CatalogFilters';
 import { CatalogDetail, CatalogList } from './Catalog';
 import { ReadError } from './ReadError';
+import { isComparison } from './planYears';
 import { Plans } from './Plans';
 import { PersonalHome, Team, initials } from './Overview';
 import '@fontsource-variable/manrope';
@@ -158,6 +159,7 @@ function App({ preview }: Preview) {
   const profile = useProfile();
   const { pathname, search } = useLocation();
   const protectedView = pathname.startsWith('/meetings') || pathname === '/team'
+    || ((pathname === '/plans' || pathname === '/') && isComparison(search))
     || (!!profile.data?.roles.includes('supervisor') && (new URLSearchParams(search).has('plan')
       || (pathname === '/' && !profile.data.roles.includes('teacher'))));
   const warning = profile.isError && <ReadError error={profile.error} retry={() => profile.refetch()} />;

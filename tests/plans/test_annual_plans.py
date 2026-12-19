@@ -2,6 +2,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
@@ -210,6 +211,168 @@ class AnnualPlanTest(unittest.TestCase):
         current = self.client("supervisor-b").get(child).json()
         self.assertEqual(current["description"], ["SYN-A", "SYN-B"][statuses.index(204)])
         self.assertEqual(current["result"], "SYN-FACT")
+
+    def test_compare_personal_years_and_reject_invalid_links(self):
+        teacher = self.client("teacher-a")
+        peer = self.client("teacher-b")
+        old, current, latest = [self.plan(teacher, self.year + offset) for offset in (0, 2, 3)]
+        other = self.plan(peer, self.year)
+        for client, path, track, goal in (
+            (teacher, old, "extra_1", "SYN-OLD"), (teacher, current, "extra_2", "SYN-NOW"),
+            (teacher, latest, "extra_2", "SYN-NEXT"), (peer, other, "extra_1", "SYN-PEER"),
+        ):
+            self.assertEqual(client.put(path + "/tracks", headers=EDIT, data={"extra_tracks": [track]}).status, 204)
+            self.assertEqual(client.patch(path, headers=EDIT, data={"goal": goal}).status, 200)
+        self.assertEqual(peer.post(other + "/activities", headers=EDIT,
+                                   data=ACTIVITY | {"title": "SYN-FOREIGN-ROW"}).status, 201)
+        self.assertEqual(teacher.get(other).status, 404)
+        self.assertEqual(peer.get(old).status, 404)
+        single = self.browser.new_page(base_url=BASE, storage_state=peer.storage_state())
+        self.addCleanup(single.close)
+        single.goto("/plans")
+        expect(single.locator("#plan-library")).to_contain_text("второй годовой ИПР")
+        self.assertEqual(teacher.post(old + "/activities", headers=EDIT, data=ACTIVITY).status, 201)
+        self.assertEqual(teacher.get(current).json()["activities"], [])
+        page = self.browser.new_page(base_url=BASE, storage_state=teacher.storage_state())
+        self.addCleanup(page.close)
+        a, b, c, foreign = [path.split("/")[-1] for path in (old, current, latest, other)]
+        page.goto("/plans?plan=" + b)
+        link = page.get_by_role("link", name="Сравнить годы")
+        expect(link).to_be_visible()
+        requests = []
+        page.on("request", lambda req: requests.append(req.url) if req.resource_type in ("document", "xhr") else None)
+        link.click()
+        goals = page.locator(".year-goals p")
+        expect(goals).to_have_text(["SYN-OLD", "SYN-NOW"])
+        self.assertCountEqual(requests, [BASE + old, BASE + current])
+        expect(page.locator(".year-track").first.locator(".year-delta")).to_have_text(["0", "0", "0"])
+        for group in page.locator(".year-track").all()[1:]:
+            expect(group).to_contain_text("Трек не выбран")
+            expect(group.locator(".year-delta")).to_have_text(["—", "—", "—"])
+        expect(page.locator(".year-track").last).to_contain_text("Нет записей")
+        page.get_by_label("Второй год").select_option(c)
+        expect(goals).to_have_text(["SYN-OLD", "SYN-NEXT"])
+        direct = page.url
+        page.get_by_role("link", name="Вернуться в ИПР").click()
+        expect(page.get_by_label("Учебный год")).to_have_value(b)
+        self.assertNotIn(BASE + "/api/plans", requests)
+        page.goto(direct)
+        expect(goals).to_have_text(["SYN-OLD", "SYN-NEXT"])
+        page.get_by_role("button", name="Тестовый трек 1, В плане").click()
+        page.get_by_role("link", name=ACTIVITY["title"]).click()
+        expect(page.locator("tr[data-current]")).to_contain_text(ACTIVITY["title"])
+        for origin, left, right in ((b, b, b), (b, foreign, c), (foreign, a, b), (b, PLAN, c),
+                                    (b, a, ""), (b, a, "00000000-0000-4000-8000-000000000071"),
+                                    (b, a, c + "&to=" + foreign)):
+            requests.clear()
+            page.goto(f"/plans?plan={origin}&from={left}&to={right}")
+            expect(page.locator("main")).to_contain_text("два разных" if left == right else "Нет доступа")
+            expect(page.locator(".year-goals, .year-track")).to_have_count(0)
+            expect(page.locator("body")).not_to_contain_text("SYN-FOREIGN-ROW")
+            self.assertFalse(any("/api/plans/" in req for req in requests))
+        page.goto(f"/plans?plan={b}&from={b}&to={b}")
+        page.get_by_label("Первый год").select_option(a)
+        expect(goals).to_have_text(["SYN-OLD", "SYN-NOW"])
+        supervisor = self.browser.new_page(storage_state=self.client("supervisor-a").storage_state())
+        self.addCleanup(supervisor.close)
+        supervisor.goto(direct)
+        expect(supervisor.locator("main")).to_contain_text("Нет доступа")
+        expect(supervisor.locator(".year-goals")).to_have_count(0)
+
+    def test_comparison_slow_read_retry_and_revocation(self):
+        teacher = self.client("teacher-a")
+        old, new, latest = [self.plan(teacher, self.year + i) for i in range(3)]
+        for path, goal in ((old, "SYN-FIRST"), (new, "SYN-PRIVATE"), (latest, "SYN-LAST")):
+            self.assertEqual(teacher.put(path + "/tracks", headers=EDIT, data={"extra_tracks": ["extra_1"]}).status, 204)
+            self.assertEqual(teacher.patch(path, headers=EDIT, data={"goal": goal}).status, 200)
+        ctx = self.browser.new_context(base_url=BASE, storage_state=teacher.storage_state())
+        self.addCleanup(ctx.close)
+        page = ctx.new_page()
+        page.goto("/plans")
+        page.get_by_role("link", name="Сравнить годы").click()
+        goals = page.locator(".year-goals p")
+        expect(goals).to_have_text(["SYN-PRIVATE", "SYN-LAST"])
+        node = page.locator(".year-track").first.element_handle()
+        refresh = page.get_by_role("button", name="Обновить")
+        held = []
+
+        def pending():
+            deadline = time.monotonic() + 5
+            while not held and time.monotonic() < deadline:
+                page.wait_for_timeout(20)
+            self.assertTrue(held)
+            return held.pop()
+
+        # Keep interception enabled while two one-shot handlers are active.
+        page.route(BASE + "/api/plans/*", lambda route: route.continue_())
+        page.route(BASE + new, lambda route: held.append(route), times=1)
+        refresh.click()
+        expect(refresh).to_have_attribute("aria-busy", "true")
+        self.assertTrue(node.evaluate("n => n.isConnected"))
+        pending().continue_()
+        expect(refresh).to_have_attribute("aria-busy", "false")
+        self.assertTrue(node.evaluate("n => n.isConnected"))
+        page.route(BASE + new, lambda route: route.fulfill(status=503), times=1)
+        refresh.click()
+        retry = page.get_by_role("button", name="Повторить запрос")
+        expect(retry).to_be_visible()
+        expect(goals).to_have_count(0)
+        retry.click()
+        expect(goals).to_have_text(["SYN-PRIVATE", "SYN-LAST"])
+        for endpoint in ("/api/plans", "/api/me"):
+            page.route(BASE + endpoint, lambda route: route.fulfill(status=503), times=1)
+            page.evaluate("window.dispatchEvent(new Event('focus'))")
+            expect(retry).to_be_visible()
+            expect(goals).to_have_count(0)
+            retry.click()
+            expect(goals).to_have_text(["SYN-PRIVATE", "SYN-LAST"])
+        for path in (latest, new):
+            page.route(BASE + path, lambda route: held.append(route), times=1)
+        refresh.click()
+        reads = {route.request.url: route for route in (pending(), pending())}
+        stale = reads[BASE + latest].fetch()
+        reads[BASE + new].fulfill(status=404)
+        expect(page.locator("main")).to_contain_text("Нет доступа")
+        expect(goals).to_have_count(0)
+        reads[BASE + latest].fulfill(response=stale)
+        expect(goals).to_have_count(0)
+        refresh.click()
+        expect(goals).to_have_count(2)
+        page.route(BASE + old, lambda route: held.append(route), times=1)
+        page.get_by_label("Первый год").select_option(old.split("/")[-1])
+        expect(page.get_by_role("status")).to_contain_text("Загружаем оба плана")
+        expect(goals).to_have_count(0)
+        delayed = pending()
+        snapshot = delayed.fetch()
+        page.get_by_label("Первый год").select_option(new.split("/")[-1])
+        expect(goals).to_have_text(["SYN-PRIVATE", "SYN-LAST"])
+        delayed.fulfill(response=snapshot)
+        expect(goals).to_have_text(["SYN-PRIVATE", "SYN-LAST"])
+        actor = teacher.get("/api/me").json()
+        try:
+            with self.db.begin() as conn:
+                conn.execute(text("UPDATE hub.profiles SET roles = '{supervisor}' WHERE id = :id"), {"id": actor["id"]})
+            self.assertEqual(teacher.get(new).status, 404)
+            refresh.click()
+            expect(page.locator("main")).to_contain_text("Нет доступа")
+            expect(goals).to_have_count(0)
+            page.route(BASE + new, lambda route: route.fulfill(status=503))
+            with page.expect_response(BASE + new):
+                refresh.click()
+            expect(page.locator("main")).not_to_contain_text("SYN-PRIVATE")
+        finally:
+            with self.db.begin() as conn:
+                conn.execute(text("UPDATE hub.profiles SET roles = :roles WHERE id = :id"), actor)
+        page.unroute(BASE + new)
+        page.reload()
+        expect(goals).to_have_count(2)
+        writer = ctx.new_page()
+        writer.goto("/")
+        writer.get_by_role("button", name="Выйти").click()
+        writer.get_by_role("button", name="Войти под профилем преподавателя Б").click()
+        expect(page.locator("#profile-name")).to_contain_text("SYN-PROFILE-B")
+        expect(page.locator("main")).to_contain_text("Нет доступа")
+        expect(goals).to_have_count(0)
 
     def test_cabinet_years_and_archive(self):
         page = self.browser.new_page(base_url=BASE, viewport={"width": 1100, "height": 1000})
