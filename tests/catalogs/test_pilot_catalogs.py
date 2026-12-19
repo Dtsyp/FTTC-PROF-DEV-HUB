@@ -533,14 +533,14 @@ class PilotCatalogTest(unittest.TestCase):
         teacher = self.context().new_page()
         self.login_from_cabinet(editor, "Войти как редактор", "SYN-EDITOR")
         self.login_from_cabinet(teacher, "Войти как преподаватель", "SYN-PROFILE-A")
-        editor.locator('a[href="/catalogs"]').click()
+        editor.get_by_role("link", name="Возможности", exact=True).click()
         start = self.today + timedelta(days=14)
         internal = INTERNAL | {"starts_on": start.isoformat(), "ends_on": (start + timedelta(days=3)).isoformat()}
         external = EXTERNAL | {"starts_on": (start + timedelta(days=7)).isoformat()}
         first = self.create_from_form(editor, internal, capture=True)
         editor.get_by_role("link", name="К каталогу").click()
         second = self.create_from_form(editor, external)
-        teacher.locator('a[href="/catalogs"]').click()
+        teacher.get_by_role("link", name="Возможности", exact=True).click()
 
         def link_order():
             return [link for link in teacher.locator("a").all_text_contents()
@@ -931,6 +931,7 @@ class PilotCatalogTest(unittest.TestCase):
         page.get_by_role("link", name=INTERNAL["title"]).click()
         page.get_by_role("button", name="Редактировать").click()
         page.get_by_label("Ссылка на источник").fill(INTERNAL["source_url"])
+        page.locator('[name="registration_until"]').fill("2030-03-12")
         endpoint = f"{BASE}{API}/{card}"
         held = []
         page.route(endpoint + "?version=1", lambda r: held.append(r), times=1)
@@ -941,6 +942,7 @@ class PilotCatalogTest(unittest.TestCase):
         expect(page.get_by_role("checkbox", name="Learning")).to_be_disabled()
         held[0].continue_()
         expect(page.get_by_role("alert")).to_contain_text("SYN-503")
+        expect(page.locator('time[datetime="2030-03-12"]')).to_be_visible()
         expect(page.get_by_text("Добавьте ссылку на источник")).to_have_count(0)
         publish = page.get_by_role("button", name="Опубликовать", exact=True)
         expect(publish).to_be_disabled()

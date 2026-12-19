@@ -10,10 +10,12 @@ from sqlalchemy import Engine
 from .auth import EDIT_HEADER, edit_action
 from .catalogs import CatalogKind
 from .plans import ActivityKind, Input, annual_only, locked_plan, require_activity_track
+from .recommendations import verify as verify_recommendation
 from .scope import SessionQuery, session_query
 
 
 class Planning(Input):
+    recommendation_id: UUID | None = None
     plan_id: UUID
     track: str
     kind: ActivityKind
@@ -163,9 +165,15 @@ def plan_card(query: SessionQuery, card_id: UUID, selection: Planning):
     by_card = PERSONAL + " AND p.card_id = :card"
     existing = query.rows(by_card, card=card_id)
     if existing:
+        if selection.recommendation_id:
+            published_card(query, card_id, selection.card_version)
+            verify_recommendation(query, selection.recommendation_id, card_id, selection.plan_id, replay=True)
+            return check_selection(query.one(by_card, card=card_id), selection)
         return check_selection(existing[0], selection)
     require_activity_track(query, selection.plan_id, selection.track)
     published_card(query, card_id, selection.card_version)
+    if selection.recommendation_id:
+        verify_recommendation(query, selection.recommendation_id, card_id, selection.plan_id)
     query.rows("""
         INSERT INTO hub.catalog_participations (owner_id, plan_id, card_id, track, kind, due_date,
                                                title, catalog_kind, source_url, starts_on, ends_on, card_version)
@@ -210,7 +218,9 @@ def change_plan(query: SessionQuery, record_id: UUID, body: PlanVersion):
         action = "replan"
         require_activity_track(query, body.plan_id, body.track)
         published_card(query, current["card_id"], body.card_version)
-        choice.update(body.model_dump(exclude={"planning_version"}))
+        if body.recommendation_id:
+            verify_recommendation(query, body.recommendation_id, current["card_id"], body.plan_id)
+        choice.update(body.model_dump(exclude={"planning_version", "recommendation_id"}))
     elif isinstance(body, PlanningEdit):
         action = "edit"
         require_activity_track(query, current["plan_id"], body.track)

@@ -68,7 +68,7 @@ export function useCatalogChange() {
   return useMutation({
     mutationFn: async (change: Change) => {
       const path = change.action === 'create' ? collection : collection + '/' + change.id;
-      const response = await http.request<Card>({
+      const response = await http.request<components['schemas']['SavedCard']>({
         url: change.action === 'publish' ? path + '/publication' : path,
         params: change.action !== 'create' ? { version: change.version } : undefined,
         method: change.action === 'create' ? 'POST' : 'PUT',
@@ -131,6 +131,21 @@ async function refreshCards(update: Update, id: string, broadcast = true, versio
       await queryClient.cancelQueries({ queryKey: queueKey });
       void queryClient.invalidateQueries({ queryKey: queueKey });
     }
+  }
+  if (update !== 'favorites' && update !== 'draft') {
+    const matches = (q: Query) => q.queryKey[2] === 'recommendations'
+      && (!q.queryKey[4] || q.queryKey[4] === id);
+    await queryClient.cancelQueries({ predicate: matches });
+    assertCurrentSession();
+    if (update === 'withdrawn' || update === 'denied') {
+      // Remove only this card while the server fills the vacant slot.
+      queryClient.setQueriesData<components['schemas']['Selection']>(
+        { predicate: q => matches(q) && !q.queryKey[4] },
+        data => data && { ...data, items: data.items.filter(card => card.id !== id
+          || (version !== undefined && card.version > version)) });
+      queryClient.setQueriesData({ predicate: q => matches(q) && !!q.queryKey[4] }, null);
+    }
+    void queryClient.invalidateQueries({ predicate: matches });
   }
   // Never unmount an unrelated edit or planning form in another tab.
   function affected({ queryKey: [resource, view, target], state }: Query) {

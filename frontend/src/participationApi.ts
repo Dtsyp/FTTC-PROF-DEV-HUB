@@ -14,11 +14,13 @@ function affected({ queryKey: [resource, view, , section] }: Query) {
     || (resource === 'meetings' && section === 'plan');
 }
 
-async function refreshParticipation() {
+async function refreshParticipation(leavingRecommendation = false) {
+  // Let the originating form navigate to the saved record before its card disappears.
+  const refresh = (q: Query) => affected(q) && !(leavingRecommendation && q.queryKey[2] === 'recommendations' && q.queryKey[4]);
   // Invalidate alone would reuse an initial GET started before another tab's write.
-  await queryClient.cancelQueries({ predicate: affected });
+  await queryClient.cancelQueries({ predicate: refresh });
   assertCurrentSession();
-  await queryClient.invalidateQueries({ predicate: affected });
+  await queryClient.invalidateQueries({ predicate: refresh });
 }
 
 window.addEventListener('storage', event => {
@@ -82,12 +84,12 @@ export function useParticipationChange() {
       const { data } = await http.put<Participation>(url, change.fields, { headers: { 'X-FTTC-Action': 'edit' } });
       return data;
     },
-    onSuccess: async () => {
+    onSuccess: async (_, change) => {
       assertCurrentSession();
       // Other tabs re-read their own authorized projections. Only the signal is shared.
       try { if (!offline) localStorage.setItem(changeKey, crypto.randomUUID()); }
       catch { /* The plan can still be reloaded when localStorage is unavailable. */ }
-      await refreshParticipation();
+      await refreshParticipation('recommendation_id' in change.fields && !!change.fields.recommendation_id);
     },
     onError: async (error, change) => {
       assertCurrentSession();

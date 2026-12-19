@@ -679,6 +679,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/plans/{plan_id}/recommendations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recommendations */
+        get: operations["recommendations_api_plans__plan_id__recommendations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recommendations/{run_id}/{card_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Opportunity */
+        get: operations["opportunity_api_recommendations__run_id___card_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -967,6 +1001,8 @@ export interface components {
             time_group: "current" | "past" | "unknown";
             /** Can Edit */
             can_edit: boolean;
+            /** Registration Until */
+            registration_until: string | null;
             /** Track Names */
             track_names: {
                 [key: string]: string;
@@ -1040,6 +1076,8 @@ export interface components {
             ends_on: string | null;
             /** Source Url */
             source_url: string | null;
+            /** Registration Until */
+            registration_until?: string | null;
             /** Card Type */
             card_type?: string | null;
             /** Tracks */
@@ -1225,6 +1263,49 @@ export interface components {
             /** Created */
             created: boolean;
         };
+        /** Opportunity */
+        Opportunity: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Version */
+            version: number;
+            /** Title */
+            title: string;
+            /**
+             * Catalog Kind
+             * @enum {string}
+             */
+            catalog_kind: "internal" | "external";
+            /** Card Type */
+            card_type: string | null;
+            /** Starts On */
+            starts_on: string | null;
+            /** Ends On */
+            ends_on: string | null;
+            /** Registration Until */
+            registration_until: string | null;
+            /** Reason */
+            reason: string;
+            /**
+             * Rule
+             * @constant
+             */
+            rule: "v1";
+            /** Source Url */
+            source_url: string;
+            /**
+             * Plan Id
+             * Format: uuid
+             */
+            plan_id: string;
+            /** Participation Id */
+            participation_id: string | null;
+            /** Planning Version */
+            planning_version: number | null;
+        };
         /** Participation */
         Participation: {
             /** Active */
@@ -1367,6 +1448,8 @@ export interface components {
         };
         /** Planning */
         Planning: {
+            /** Recommendation Id */
+            recommendation_id?: string | null;
             /**
              * Plan Id
              * Format: uuid
@@ -1524,6 +1607,8 @@ export interface components {
         Replanning: {
             /** Planning Version */
             planning_version: number;
+            /** Recommendation Id */
+            recommendation_id?: string | null;
             /**
              * Plan Id
              * Format: uuid
@@ -1607,6 +1692,89 @@ export interface components {
         ReviewQueue: {
             /** Items */
             items: components["schemas"]["ReviewItem"][];
+        };
+        /** SavedCard */
+        SavedCard: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Card Type */
+            card_type: string | null;
+            /** Tracks */
+            tracks: string[];
+            /** Version */
+            version: number;
+            /** Catalog Kind */
+            catalog_kind: ("internal" | "external") | null;
+            /** Starts On */
+            starts_on: string | null;
+            /** Ends On */
+            ends_on: string | null;
+            /** Source Url */
+            source_url: string | null;
+            /** Published */
+            published: boolean;
+            /** Favorite */
+            favorite: boolean;
+            /**
+             * Time Group
+             * @enum {string}
+             */
+            time_group: "current" | "past" | "unknown";
+            /** Can Edit */
+            can_edit: boolean;
+            /** Registration Until */
+            registration_until: string | null;
+        };
+        /** Selection */
+        Selection: {
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /** Start Year */
+            start_year: number;
+            /** Ready */
+            ready: boolean;
+            /** Items */
+            items: components["schemas"]["Suggestion"][];
+        };
+        /** Suggestion */
+        Suggestion: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Version */
+            version: number;
+            /** Title */
+            title: string;
+            /**
+             * Catalog Kind
+             * @enum {string}
+             */
+            catalog_kind: "internal" | "external";
+            /** Card Type */
+            card_type: string | null;
+            /** Starts On */
+            starts_on: string | null;
+            /** Ends On */
+            ends_on: string | null;
+            /** Registration Until */
+            registration_until: string | null;
+            /** Reason */
+            reason: string;
+            /**
+             * Rule
+             * @constant
+             */
+            rule: "v1";
         };
         /** TrackOption */
         TrackOption: {
@@ -2934,7 +3102,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CatalogCard"];
+                    "application/json": components["schemas"]["SavedCard"];
                 };
             };
             /** @description Validation Error */
@@ -3077,7 +3245,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CatalogCard"];
+                    "application/json": components["schemas"]["SavedCard"];
                 };
             };
             /** @description Карточку изменили либо сохранение нарушает условия публикации */
@@ -3239,7 +3407,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CatalogCard"];
+                    "application/json": components["schemas"]["SavedCard"];
                 };
             };
             /** @description Карточку изменили либо сохранение нарушает условия публикации */
@@ -3251,6 +3419,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CatalogConflict"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recommendations_api_plans__plan_id__recommendations_get: {
+        parameters: {
+            query?: {
+                compact?: boolean;
+            };
+            header?: never;
+            path: {
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Selection"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    opportunity_api_recommendations__run_id___card_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Opportunity"];
                 };
             };
             /** @description Validation Error */

@@ -114,10 +114,20 @@ class MigrationTest(unittest.TestCase):
                     (card_id, version, action, actor_id, edited_by, state, title, card_type, tracks)
                 VALUES (:card, 1, 'edit', :author, :author, 'unknown', 'SYN-LEGACY-CARD', NULL, '{learning}')
             """), {"card": card, "author": profile})
+            conn.execute(text("""
+                INSERT INTO hub.registration_deadlines VALUES (:id, 1, '2030-03-05')
+            """), {"id": card})
+            run = conn.scalar(text("""
+                INSERT INTO hub.recommendation_runs (plan_id, fingerprint, evidence)
+                VALUES (:id, 'legacy-test', '{"rule":"v1"}') RETURNING id
+            """), {"id": originals[0].id})
         alembic("downgrade", "0012_manual_achievements")
         with app.connect() as conn:
             self.assertFalse(conn.scalar(text("""
                 SELECT has_table_privilege('hub.catalog_saved_0013', 'SELECT')
+                    OR has_table_privilege('hub.registration_deadlines_saved_0014', 'SELECT')
+                    OR has_any_column_privilege('hub.recommendation_runs_saved_0014', 'INSERT')
+                    OR has_table_privilege('hub.recommendation_runs_saved_0014', 'SELECT')
                     OR has_any_column_privilege('hub.catalog_saved_0013', 'INSERT')
             """)))
         alembic("upgrade", "head")
@@ -125,9 +135,17 @@ class MigrationTest(unittest.TestCase):
             self.assertEqual(conn.execute(text("""
                 SELECT card_id, version, edited_by, state, tracks FROM hub.catalog_revisions
             """)).one(), (card, 1, profile, 'unknown', ['learning']))
+            self.assertEqual(conn.scalar(text("SELECT registration_until::text FROM hub.registration_deadlines")),
+                             "2030-03-05")
+            self.assertEqual(conn.scalar(text("SELECT evidence FROM hub.recommendation_runs WHERE id = :id"),
+                                         {"id": run}), {"rule": "v1"})
+            conn.execute(text("DELETE FROM hub.recommendation_runs WHERE id = :id"), {"id": run})
             conn.execute(text("DELETE FROM hub.catalog_revisions WHERE card_id = :id"), {"id": card})
 
         for statement in (
+            "DELETE FROM hub.registration_deadlines",
+            "UPDATE hub.recommendation_runs SET evidence = '{}'",
+            "DELETE FROM hub.recommendation_runs",
             "UPDATE hub.catalog_revisions SET title = title",
             "DELETE FROM hub.catalog_revisions",
             "ALTER TABLE hub.migration_probe ADD COLUMN forbidden integer",
