@@ -95,6 +95,7 @@ export function useMeetingHistory(profile: string, employee: string) {
 export function useMeeting(profile: string, id: string) {
   return useQuery({
     queryKey: ['meetings', profile, 'detail', id],
+    networkMode: 'always', refetchOnReconnect: 'always',
     queryFn: ({ signal }) => readVisible<Meeting>('/meetings/' + encodeURIComponent(id), signal),
   });
 }

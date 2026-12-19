@@ -16,6 +16,7 @@ from .auth import auth_router
 from .catalogs import catalog_router
 from .database import database_url
 from .meetings import meeting_router
+from .outcomes import outcome_router
 from .participations import participation_router
 from .plans import plan_router
 from .projects import project_router
@@ -59,6 +60,7 @@ def create_app(*, local_login: bool = False) -> FastAPI:
     api.include_router(achievement_router(engine))
     api.include_router(plan_router(engine))
     api.include_router(meeting_router(engine))
+    api.include_router(outcome_router(engine))
     api.include_router(participation_router(engine))
     api.include_router(project_router(engine))
     api.include_router(catalog_router(engine))
@@ -75,6 +77,8 @@ def create_app(*, local_login: bool = False) -> FastAPI:
     @api.get("/recommendations/{object_id:uuid}", include_in_schema=False)
     @api.get("/plans", include_in_schema=False)
     @api.get("/team", include_in_schema=False)
+    @api.get("/outcomes", include_in_schema=False)
+    @api.get("/outcomes/{object_id:uuid}", include_in_schema=False)
     @api.get("/meetings", include_in_schema=False)
     @api.get("/meetings/{object_id:uuid}", include_in_schema=False)
     @api.get("/calendar", include_in_schema=False)

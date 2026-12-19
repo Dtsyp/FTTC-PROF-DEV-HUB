@@ -7,6 +7,7 @@ import { CalendarCheck, CalendarDays, ChevronRight, Compass, FileText, FolderKan
   GraduationCap, House, LogOut, Menu, MessagesSquare, UsersRound, type LucideIcon } from 'lucide-react';
 import { changeSession, http, offline, queryClient, useProfile, type Profile } from './session';
 import { clearMeetingAttempt } from './meetingApi';
+import { OutcomeNotice, Outcomes } from './Outcomes';
 import { MeetingDetail, MeetingWorkspace } from './Meetings';
 import { ProjectBoard, ProjectDetail, ProjectForm } from './Projects';
 import { ParticipationDetail, ParticipationList } from './Participation';
@@ -61,7 +62,9 @@ function Content({ profile, section }: { profile: Profile; section: string }) {
   const teacher = profile.roles.includes('teacher');
   const supervisor = profile.roles.includes('supervisor');
   switch (section) {
-    case 'home': return teacher ? <PersonalHome profile={profile} /> : supervisor
+    case 'outcomes': if (teacher && !offline) return <Outcomes profile={profile.id} id={id} />; break;
+    case 'home': return teacher ? <>
+      {!offline && <OutcomeNotice profile={profile.id} />}<PersonalHome profile={profile} /></> : supervisor
       ? <Team profile={profile} /> : <CatalogList />;
     case 'team': if (supervisor) return <Team profile={profile} directory />; break;
     case 'meetings': if (supervisor) return id ? <MeetingDetail profile={profile.id} id={id} />
@@ -106,6 +109,7 @@ function Workspace({ profile, preview }: { profile: Profile } & Preview) {
   const groups: [string, NavItem[]][] = [['', [['home', 'Главная', House]]]];
   if (teacher) groups[0][1].push(['plans', 'Мой ИПР', FileText], ['portfolio', 'Портфолио', GraduationCap],
     ['participations', 'Моё участие', CalendarCheck], ['calendar', 'Календарь', CalendarDays]);
+  if (teacher && !offline) groups[0][1].push(['outcomes', 'Итоги встреч', MessagesSquare]);
   if (supervisor) groups.push(['Руководство', [['team', 'Мои сотрудники', UsersRound], ['meetings', 'Встречи 1-на-1', MessagesSquare]]]);
   groups.push(['Развитие', [['catalogs', 'Возможности', Compass], ['projects', 'Доска проектов', FolderKanban]]]);
   const label = section === 'recommendations' ? 'Подборка по ИПР' : groups.flatMap(g => g[1]).find(item => item[0] === section)?.[1] ?? 'ИПР сотрудника';
@@ -168,7 +172,7 @@ function App({ preview }: Preview) {
   const profile = useProfile();
   const { pathname, search } = useLocation();
   const protectedView = pathname.startsWith('/recommendations/') || new URLSearchParams(search).has('recommendation')
-    || pathname.startsWith('/meetings') || pathname === '/team'
+    || pathname.startsWith('/meetings') || pathname.startsWith('/outcomes') || pathname === '/team'
     || ((pathname === '/plans' || pathname === '/') && isComparison(search))
     || (!!profile.data?.roles.includes('supervisor') && (new URLSearchParams(search).has('plan')
       || (pathname === '/' && !profile.data.roles.includes('teacher'))));

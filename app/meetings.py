@@ -90,6 +90,10 @@ def save_meeting(query: SessionQuery, employee: UUID, body: MeetingCreate) -> Me
         ON CONFLICT (author_id, request_id) DO NOTHING RETURNING id
     """, **params)
     if created:
+        query.one("""
+            INSERT INTO hub.outcome_sets (meeting_id)
+            SELECT :meeting FROM actor RETURNING meeting_id AS id
+        """, meeting=created[0]["id"])
         return MeetingSaved(id=created[0]["id"], created=True)
 
     # A concurrent winner is visible here at READ COMMITTED. Never recreate a revoked grant.
