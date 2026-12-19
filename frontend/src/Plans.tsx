@@ -138,7 +138,7 @@ function Activities({ plan, edit }: { plan: AnnualPlan; edit: (editor: Editor) =
   }, [target]);
   if (!plan.activities.length) return <p id="activity-list" className="empty">Активностей пока нет.</p>;
   return <table className="plan-table">
-    <thead><tr><th>Активность</th><th>Срок</th><th>Статус и результат</th></tr></thead>
+    <thead><tr><th>Активность</th><th>Источник</th><th>Срок в ИПР</th><th>Статус и результат</th></tr></thead>
     <tbody id="activity-list">{plan.activities.map(item => {
       const catalog = item.source === 'catalog';
       const result = activityResult(item);
@@ -151,6 +151,7 @@ function Activities({ plan, edit }: { plan: AnnualPlan; edit: (editor: Editor) =
             {item.description ? 'Изменить описание' : 'Добавить описание'}
           </Button>}
         </th>
+        <td>{catalog ? 'Каталог' : 'Вручную'}</td>
         <td><time dateTime={item.due_date}>{date.format(new Date(item.due_date))}</time></td>
         <td>
           <span className={done ? 'plan-done' : 'plan-pending'}>{!done ? 'Запланировано' :
