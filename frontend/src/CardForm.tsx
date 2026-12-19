@@ -5,7 +5,7 @@ import { Alert, Button, Input } from 'antd';
 import type { Detail, Fields } from './catalogApi';
 import { ReadError } from './ReadError';
 import { useCatalogChange, useEditorOptions } from './catalogApi';
-import { assertCurrentSession, errorMessage } from './session';
+import { assertCurrentSession, errorMessage, offline } from './session';
 import { catalogNames } from './labels';
 
 export function CardForm({ initialCard, onClose, onReload }: {
@@ -43,6 +43,7 @@ export function CardForm({ initialCard, onClose, onReload }: {
       source_url: value('source_url') || null,
       starts_on: start || null,
       ends_on: end || null,
+      ...(!offline && { registration_until: value('registration_until') || null }),
     };
     mutation.mutate(card ? { action: 'save', id: card.id, version: card.version, fields } : { action: 'create', fields }, {
       onSuccess: result => {
@@ -85,6 +86,11 @@ export function CardForm({ initialCard, onClose, onReload }: {
           </div>
           <p className="hint">Для одного дня укажите начало. Если дата неизвестна, оставьте оба поля пустыми.</p>
         </fieldset>
+        {!offline && <div>
+          <label>Регистрация по (включительно, МСК)<Input type="date" name="registration_until"
+            defaultValue={card?.registration_until ?? ''} /></label>
+          <p className="hint">Укажите только подтверждённый срок регистрации. Срок подачи тезисов сюда не входит.</p>
+        </div>}
         <label>Ссылка на источник<Input type="url" name="source_url" placeholder="https://" pattern="https?://.+" defaultValue={card?.source_url ?? ''} required={card?.published} /></label>
       </fieldset>
       {conflict ? <Alert type="warning" role="alert" title="Карточка изменилась после открытия формы"

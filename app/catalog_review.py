@@ -33,12 +33,16 @@ class Review(BaseModel):
 LABEL_JOIN = """
     LEFT JOIN hub.catalog_revisions rev ON rev.card_id = item.id AND rev.version = item.version
 """
-REVISION_JOIN = LABEL_JOIN + """
+DEADLINE_JOIN = """
+    LEFT JOIN hub.registration_deadlines deadline
+        ON deadline.card_id = item.id AND deadline.version = item.version
+"""
+REVISION_JOIN = LABEL_JOIN + DEADLINE_JOIN + """
     LEFT JOIN hub.profiles author ON {permission} AND author.id = rev.edited_by
 """
 REVISION_COLUMNS = """
     CASE WHEN item.published THEN 'published' ELSE coalesce(rev.state, 'unknown') END AS state,
-    author.display_name AS edited_by, rev.card_type, coalesce(rev.tracks, '{}') AS tracks
+    deadline.registration_until, author.display_name AS edited_by, rev.card_type, coalesce(rev.tracks, '{}') AS tracks
 """
 
 
@@ -126,3 +130,9 @@ def record(query: SessionQuery, card_id: UUID, action: str, fields: dict) -> Non
         LEFT JOIN hub.catalog_revisions prev ON prev.card_id = item.id AND prev.version = item.version - 1
         WHERE item.id = :id RETURNING card_id AS id
     """, id=card_id, action=action, card_type=fields["card_type"], tracks=fields["tracks"])
+    if fields.get("registration_until"):
+        query.one(f"""
+            INSERT INTO hub.registration_deadlines (card_id, version, registration_until)
+            SELECT item.id, item.version, :until FROM {EDITOR} CROSS JOIN hub.catalog_cards item
+            WHERE item.id = :id RETURNING card_id AS id
+        """, id=card_id, until=fields["registration_until"])

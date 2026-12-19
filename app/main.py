@@ -19,6 +19,7 @@ from .meetings import meeting_router
 from .participations import participation_router
 from .plans import plan_router
 from .projects import project_router
+from .recommendations import recommendation_router
 
 
 class Health(BaseModel):
@@ -61,6 +62,7 @@ def create_app(*, local_login: bool = False) -> FastAPI:
     api.include_router(participation_router(engine))
     api.include_router(project_router(engine))
     api.include_router(catalog_router(engine))
+    api.include_router(recommendation_router(engine))
 
     static = Path(__file__).parent / "static"
 
@@ -70,6 +72,7 @@ def create_app(*, local_login: bool = False) -> FastAPI:
             return FileResponse(static / "index.html", headers={"Cache-Control": "no-cache"})
         return frontend_page()
 
+    @api.get("/recommendations/{object_id:uuid}", include_in_schema=False)
     @api.get("/plans", include_in_schema=False)
     @api.get("/team", include_in_schema=False)
     @api.get("/meetings", include_in_schema=False)

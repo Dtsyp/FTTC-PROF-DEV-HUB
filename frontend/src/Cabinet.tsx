@@ -16,6 +16,7 @@ import { CatalogReview } from './CatalogReview';
 import { CardForm } from './CardForm';
 import { CatalogHistory } from './CatalogFilters';
 import { CatalogDetail, CatalogList } from './Catalog';
+import { Recommendations, RecommendedCard } from './Recommendations';
 import { ReadError } from './ReadError';
 import { isComparison } from './planYears';
 import { Plans } from './Plans';
@@ -76,7 +77,15 @@ function Content({ profile, section }: { profile: Profile; section: string }) {
       break;
     case 'projects': return !id ? <ProjectBoard mine={params.get('mine') === 'true'} />
       : id === 'new' ? <ProjectForm /> : <ProjectDetail id={id} />;
+    case 'recommendations':
+      if (!offline && teacher && id) return <Recommendations plan={id} owner={profile.id} />;
+      break;
     case 'catalogs':
+      if (id && params.has('recommendation')) {
+        if (offline || !teacher) break;
+        const run = params.get('recommendation')!;
+        return <RecommendedCard key={run} id={id} run={run} owner={profile.id} />;
+      }
       if (id === 'review') return <CatalogReview />;
       if (id === 'new') return <CardForm />;
       return id ? <CatalogDetail id={id} teacher={teacher} /> : <CatalogList teacher={teacher} />;
@@ -99,7 +108,7 @@ function Workspace({ profile, preview }: { profile: Profile } & Preview) {
     ['participations', 'Моё участие', CalendarCheck], ['calendar', 'Календарь', CalendarDays]);
   if (supervisor) groups.push(['Руководство', [['team', 'Мои сотрудники', UsersRound], ['meetings', 'Встречи 1-на-1', MessagesSquare]]]);
   groups.push(['Развитие', [['catalogs', 'Возможности', Compass], ['projects', 'Доска проектов', FolderKanban]]]);
-  const label = groups.flatMap(g => g[1]).find(item => item[0] === section)?.[1] ?? 'ИПР сотрудника';
+  const label = section === 'recommendations' ? 'Подборка по ИПР' : groups.flatMap(g => g[1]).find(item => item[0] === section)?.[1] ?? 'ИПР сотрудника';
   const leave = () => logout.mutate(undefined, {
     onError: () => { setOpen(false); window.scrollTo(0, 0); },
   });
@@ -158,7 +167,8 @@ function Workspace({ profile, preview }: { profile: Profile } & Preview) {
 function App({ preview }: Preview) {
   const profile = useProfile();
   const { pathname, search } = useLocation();
-  const protectedView = pathname.startsWith('/meetings') || pathname === '/team'
+  const protectedView = pathname.startsWith('/recommendations/') || new URLSearchParams(search).has('recommendation')
+    || pathname.startsWith('/meetings') || pathname === '/team'
     || ((pathname === '/plans' || pathname === '/') && isComparison(search))
     || (!!profile.data?.roles.includes('supervisor') && (new URLSearchParams(search).has('plan')
       || (pathname === '/' && !profile.data.roles.includes('teacher'))));

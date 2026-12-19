@@ -1,6 +1,7 @@
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useState, type FormEvent } from 'react';
 import { Alert, Button, Input, Tag } from 'antd';
+import type { components } from './schema';
 import type { Card } from './catalogApi';
 import { catalogNames, Period } from './labels';
 import { type Participation, useParticipation, useParticipationChange, useParticipationPlans, useParticipations } from './participationApi';
@@ -73,13 +74,15 @@ function ParticipationActions({ item, card }: { item: Participation; card?: Card
   </div>;
 }
 
-function PlanningForm({ cardId, cardVersion, item, close }: {
+export function PlanningForm({ cardId, cardVersion, item, close, recommendation }: {
+  recommendation?: { run: string; card: components['schemas']['Opportunity'] };
   cardId: string; cardVersion?: number; item?: Participation; close?: () => void;
 }) {
+  const navigate = useNavigate();
   const editing = item?.active;
   const plans = useParticipationPlans();
   const change = useParticipationChange();
-  const [planId, setPlanId] = useState(editing ? item.plan_id : '');
+  const [planId, setPlanId] = useState(editing ? item.plan_id : recommendation?.card.plan_id ?? '');
   const [reviewedVersion, setReviewedVersion] = useState(cardVersion);
   const selected = plans.data?.find(plan => plan.id === planId);
   const back = close && <Button disabled={change.isPending} onClick={close}>Закрыть</Button>;
@@ -103,6 +106,16 @@ function PlanningForm({ cardId, cardVersion, item, close }: {
     const kind = String(values.get('kind'));
     if (!reviewedVersion || (kind !== 'training' && kind !== 'event' && kind !== 'project')) return;
     const fields = { ...choice, plan_id: selected.id, kind, card_version: reviewedVersion } as const;
+    if (recommendation) {
+      const { run, card } = recommendation;
+      const planned = { ...fields, recommendation_id: run };
+      const onSuccess = (saved: Participation) => navigate(personalUrl(saved), { replace: true });
+      if (card.participation_id && card.planning_version !== null) {
+        change.mutate({ action: 'replan', id: card.participation_id, cardId,
+          fields: { ...planned, planning_version: card.planning_version } }, { onSuccess });
+      } else change.mutate({ action: 'plan', cardId, fields: planned }, { onSuccess });
+      return;
+    }
     if (item) change.mutate({ action: 'replan', cardId, id: item.id, fields: { ...fields, planning_version: item.planning_version } });
     else change.mutate({ action: 'plan', cardId, fields });
   }
@@ -110,7 +123,7 @@ function PlanningForm({ cardId, cardVersion, item, close }: {
     {readError}
     {editing && <p>ИПР {yearName(item.start_year)} · Для смены года отмените план и запланируйте участие снова.</p>}
     <div className="date-inputs">
-      {!editing && <div><label htmlFor="participation-plan">Годовой ИПР</label><select id="participation-plan" required value={selected?.id ?? ''} onChange={e => setPlanId(e.target.value)}>
+      {!editing && <div><label htmlFor="participation-plan">Годовой ИПР</label><select id="participation-plan" disabled={!!recommendation} required value={selected?.id ?? ''} onChange={e => setPlanId(e.target.value)}>
         <option value="">Выберите учебный год</option>
         {plans.data.map(plan => <option key={plan.id} value={plan.id}>{yearName(plan.start_year)}</option>)}
       </select></div>}
@@ -130,7 +143,7 @@ function PlanningForm({ cardId, cardVersion, item, close }: {
     <div className="actions"><Button type="primary" htmlType="submit" disabled={!selected || stale} loading={change.isPending}>
       {editing ? 'Сохранить изменения' : 'Запланировать'}</Button>
       {back}
-      {!editing && <Link to="/plans?create=1">Создать ИПР</Link>}</div>
+      {!editing && !recommendation && <Link to="/plans?create=1">Создать ИПР</Link>}</div>
   </form>;
 }
 

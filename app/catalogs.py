@@ -29,6 +29,7 @@ class CatalogFields(BaseModel):
     starts_on: date | None
     ends_on: date | None
     source_url: HttpUrl | None
+    registration_until: date | None = None
     card_type: str | None = None
     tracks: list[str] = Field(default_factory=list)
 
@@ -72,7 +73,11 @@ class CatalogCard(CardTitle):
     can_edit: bool
 
 
-class CardDetail(CatalogCard):
+class SavedCard(CatalogCard):
+    registration_until: date | None
+
+
+class CardDetail(SavedCard):
     track_names: dict[str, str]
     review: Review | None = None
 
@@ -275,7 +280,7 @@ def catalog_router(engine: Engine | None) -> APIRouter:
         with session_query(engine, request) as query:
             favorite(query, object_id, False)
 
-    @router.post("", response_model=CatalogCard, status_code=201, dependencies=edit, openapi_extra=EDIT_HEADER)
+    @router.post("", response_model=SavedCard, status_code=201, dependencies=edit, openapi_extra=EDIT_HEADER)
     def create_card(body: CatalogFields, request: Request):
         with session_query(engine, request) as query:
             fields = body.model_dump(mode="json")
@@ -288,14 +293,14 @@ def catalog_router(engine: Engine | None) -> APIRouter:
             record(query, created["id"], "create", fields)
             return query.one(DETAIL, id=created["id"])
 
-    @router.put("/{object_id}", response_model=CatalogCard, dependencies=edit, openapi_extra=EDIT_HEADER,
+    @router.put("/{object_id}", response_model=SavedCard, dependencies=edit, openapi_extra=EDIT_HEADER,
                 responses=CONFLICT)
     def replace_fields(object_id: UUID, version: Version, body: CatalogFields, request: Request):
         with session_query(engine, request) as query:
             current = lock_card(query, object_id, version)
             fields = body.model_dump(mode="json")
             # Older clients omit the classification. Only explicit null / [] clears it.
-            for key in ("card_type", "tracks"):
+            for key in ("card_type", "tracks", "registration_until"):
                 if key not in body.model_fields_set:
                     fields[key] = current[key]
             check_labels(query, fields)
@@ -310,7 +315,7 @@ def catalog_router(engine: Engine | None) -> APIRouter:
             record(query, object_id, "edit", fields)
             return query.one(DETAIL, id=object_id)
 
-    @router.put("/{object_id}/publication", response_model=CatalogCard, dependencies=edit,
+    @router.put("/{object_id}/publication", response_model=SavedCard, dependencies=edit,
                 openapi_extra=EDIT_HEADER, responses=CONFLICT)
     def set_publication(object_id: UUID, version: Version, body: Publication, request: Request):
         with session_query(engine, request) as query:

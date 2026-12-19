@@ -7,7 +7,8 @@ import { activityResult } from './planResults';
 import { usePlan, usePlans, type AnnualPlan } from './planApi';
 import { useMeetingEmployees } from './meetingApi';
 import { ReadError } from './ReadError';
-import type { Profile } from './session';
+import { Recommendations } from './Recommendations';
+import { offline, type Profile } from './session';
 
 type Activity = AnnualPlan['activities'][number];
 const kinds = { training: 'Обучение', project: 'Проект', event: 'Мероприятие' };
@@ -98,6 +99,7 @@ export function PersonalHome({ profile }: { profile: Profile }) {
         <Link to="/catalogs?dates=current"><span><Compass /></span>Найти мероприятие<ChevronRight /></Link>
         <Link to="/projects/new"><span><FolderPlus /></span>Создать проект<ChevronRight /></Link>
       </section>
+      {!offline && plan && <Recommendations plan={plan.id} owner={profile.id} compact />}
       {plan && <><ActivityPanel plan={plan} finished={false} /><ActivityPanel plan={plan} finished /></>}
     </div>
   </>;
