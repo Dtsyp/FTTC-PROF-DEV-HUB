@@ -599,7 +599,11 @@ class MeetingTest(unittest.TestCase):
         expect(cabinet.get_by_role("row").filter(has_text=MANUAL)).to_have_count(0)
         expect(cabinet.locator(f'#meeting-employee option[value="{self.employee}"]')).to_have_count(0)
         expect(cabinet.get_by_label("Учебный год", exact=True)).to_have_count(0)
-        page.get_by_role("button", name="Обновить запись").click()
+        # An automatic refetch may already have removed the confidential view.
+        revoked = page.get_by_role("heading", name="Встреча недоступна")
+        if not revoked.is_visible():
+            page.get_by_role("button", name="Обновить запись").click()
+        expect(revoked).to_be_visible()
         expect(page.get_by_text(PRIVATE, exact=True)).to_have_count(0)
         expect(page.get_by_text(AGREED, exact=True)).to_have_count(0)
         self.closed(a.request.get(comparison))

@@ -5,7 +5,7 @@ import sys
 import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -233,13 +233,20 @@ class PilotCatalogTest(unittest.TestCase):
 
         page = teacher.new_page()
         page.set_viewport_size({"width": 390, "height": 740})
+        page.clock.install()
         page.goto("/catalogs")
         search = page.get_by_label("Поиск по названию")
         expect(page.locator(".count")).to_be_visible()
         rows = page.locator(".catalog-result")
         traffic = []
         page.on("request", lambda r: traffic.append(r) if r.resource_type in ("document", "xhr") else None)
+        # Slow runners can pause longer than the debounce between keystrokes.
+        # Control browser time so this represents a single burst of typing.
+        page.clock.pause_at(datetime.now(timezone.utc) + timedelta(seconds=2))
         search.press_sequentially("ЯЗЫКАМ   методы")
+        page.clock.run_for(249)
+        self.assertEqual(traffic, [])
+        page.clock.resume()
         expect(search).to_have_value("ЯЗЫКАМ   методы")
         expect(rows).to_have_count(4)
         self.assertEqual([(r.method, r.url) for r in traffic], [("POST", BASE + SEARCH)])
@@ -264,10 +271,10 @@ class PilotCatalogTest(unittest.TestCase):
         expect(rows).to_have_count(1)
         choose("Тип возможности", "Вебинар")
         expect(rows).to_have_count(2)
-        choose("Треки", "Тестовый трек 2")
+        choose("Треки", "Дополнительный трек 2")
         expect(rows).to_have_count(1)
         expect(rows.first).to_contain_text("Вебинар")
-        choose("Треки", "Тестовый трек 1")
+        choose("Треки", "Дополнительный трек 1")
         expect(rows).to_have_count(2)
         self.assertTrue(all(r.url == BASE + SEARCH and r.resource_type == "xhr" for r in traffic))
         self.assertEqual(traffic[-1].post_data_json["tracks"], ["extra_2", "extra_1"])
@@ -805,8 +812,15 @@ class PilotCatalogTest(unittest.TestCase):
         expect(page.get_by_role("link", name=INTERNAL["title"])).to_be_visible()
         requests = []
         page.on("request", lambda r: requests.append(r.url) if r.resource_type in ("document", "xhr") else None)
-        page.get_by_role("combobox", name="Каталог").select_option("external")
-        page.get_by_role("combobox", name="Готовность").select_option("blocked")
+        # Both changes in a single turn must survive the router transition.
+        page.locator(".review-filters select").evaluate_all("""([kind, state, readiness]) => {
+            for (const [field, value] of [[kind, "external"], [readiness, "blocked"]]) {
+                field.value = value;
+                field.dispatchEvent(new Event("change", { bubbles: true }));
+            }
+        }""")
+        expect(page.get_by_role("combobox", name="Каталог")).to_have_value("external")
+        expect(page.get_by_role("combobox", name="Готовность")).to_have_value("blocked")
         expect(page.get_by_role("link", name=INTERNAL["title"])).to_have_count(0)
         link = page.get_by_role("link", name=EXTERNAL["title"])
         node = link.element_handle()
@@ -831,7 +845,7 @@ class PilotCatalogTest(unittest.TestCase):
         self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
         page.get_by_role("link", name="Исправить", exact=True).click()
         page.get_by_role("combobox", name="Тип", exact=True).select_option("Семинар")
-        for name in ("Learning", "Тестовый трек 1"):
+        for name in ("Learning", "Дополнительный трек 1"):
             page.get_by_role("checkbox", name=name).check()
         page.get_by_label("Ссылка на источник").fill(EXTERNAL["source_url"])
         page.get_by_role("button", name="Сохранить изменения").click()
@@ -849,7 +863,7 @@ class PilotCatalogTest(unittest.TestCase):
         page.get_by_role("link", name="Исправить", exact=True).click()
         expect(page.get_by_role("combobox", name="Тип", exact=True)).to_have_value("Семинар")
         expect(page.get_by_role("checkbox", name="Learning")).to_be_checked()
-        expect(page.get_by_role("checkbox", name="Тестовый трек 1")).to_be_checked()
+        expect(page.get_by_role("checkbox", name="Дополнительный трек 1")).to_be_checked()
 
     def test_review_late_reply_after_revocation(self):
         ctx = self.context("editor")

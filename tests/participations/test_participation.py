@@ -342,12 +342,12 @@ class ParticipationTest(unittest.TestCase):
         writer.goto("/participations/" + record)
         writer.get_by_role("button", name="Отметить участие", exact=True).click()
         expect(delta).to_have_text(["+1", "+1", "0"])
-        track.get_by_role("button", name="Тестовый трек 1, С результатом").click()
+        track.get_by_role("button", name="Дополнительный трек 1, С результатом").click()
         expect(track.locator("li")).to_contain_text("Отмечено преподавателем")
         writer.get_by_role("button", name="Снять отметку участия").click()
         expect(delta).to_have_text(["+1", "0", "+1"])
         expect(track.locator("li")).to_have_count(0)
-        track.get_by_role("button", name="Тестовый трек 1, Без результата").click()
+        track.get_by_role("button", name="Дополнительный трек 1, Без результата").click()
         expect(track.locator("li")).to_contain_text(card["title"])
         reader.get_by_role("link", name="Вернуться в ИПР").click()
         expect(reader.get_by_label("Учебный год")).to_have_value(previous)
@@ -896,6 +896,22 @@ class ParticipationTest(unittest.TestCase):
                     page.get_by_label("Трек", exact=True).select_option("extra_1")
                     page.get_by_label("Вид активности", exact=True).select_option("event")
                     page.get_by_label("Срок в ИПР", exact=True).fill(card["starts_on"])
+                # Hold only this request beyond the time spent exercising the other
+                # three tabs. The normal XHR timeout would cancel our simulated race.
+                b.evaluate("""url => {
+                    const open = XMLHttpRequest.prototype.open;
+                    XMLHttpRequest.prototype.open = function(method, path, ...args) {
+                        open.call(this, method, path, ...args);
+                        if (new URL(path, location.href).href === url && method === 'PUT') {
+                            XMLHttpRequest.prototype.open = open;
+                            // Axios also reads this property for its pre-send deadline.
+                            const timeout = Object.getOwnPropertyDescriptor(XMLHttpRequest.prototype, 'timeout');
+                            Object.defineProperty(this, 'timeout', {
+                                get: timeout.get, set: () => timeout.set.call(this, 180000)
+                            });
+                        }
+                    };
+                }""", put)
                 delayed = []
                 b.route(put, lambda route: delayed.append(route))
                 with b.expect_request(put):

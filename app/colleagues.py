@@ -87,7 +87,7 @@ def preferences(query: SessionQuery):
 
 VISIBLE = """
     FROM hub.colleague_profiles c JOIN hub.profiles u ON u.id = c.id CROSS JOIN actor
-    WHERE c.visible AND u.active AND u.provider = 'local-synthetic' AND u.id <> actor.id
+    WHERE c.visible AND u.active AND u.provider = :session_provider AND u.id <> actor.id
       AND 'teacher' = ANY(u.roles) AND 'teacher' = ANY(actor.roles)
 """
 SHARED = """

@@ -48,8 +48,8 @@ def main() -> None:
     engine = create_engine(database_url("fttc_migrator"), hide_parameters=True)
     try:
         with engine.begin() as connection:
-            if args.sample_catalogs and connection.scalar(text("SELECT current_database()")) != "fttc_test":
-                parser.error("Примеры каталогов предназначены для отдельной БД fttc_test")
+            if connection.scalar(text("SELECT current_database()")) != "fttc_test":
+                parser.error("Тестовые профили предназначены для отдельной БД fttc_test")
             seed_profiles(connection)
             if args.sample_catalogs:
                 connection.execute(text("""
