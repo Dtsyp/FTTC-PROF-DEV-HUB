@@ -129,6 +129,8 @@ export function PlanningForm({ cardId, cardVersion, item, close, recommendation 
       </select></div>}
       <div><label htmlFor="participation-track">Трек</label><select id="participation-track" key={selected?.id ?? ''} name="track" defaultValue={editing ? item.track : ''} required disabled={!selected}>
         <option value="">Выберите трек</option>
+        {editing && !selected?.tracks.some(t => t.code === item.track) &&
+          <option value={item.track}>{item.track_name} · в архиве</option>}
         {selected?.tracks.map(track => <option key={track.code} value={track.code}>{track.name}</option>)}
       </select></div>
       {!editing && <div><label htmlFor="participation-kind">Вид активности</label><select id="participation-kind" name="kind" defaultValue={item?.kind ?? ''} required>

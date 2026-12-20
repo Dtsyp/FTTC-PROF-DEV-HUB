@@ -26,7 +26,10 @@ function RowFields({ line, data, update }: { line: Line; data: Workspace; update
       <Input.TextArea rows={2} maxLength={4000} required={line.kind === 'recommendation'} value={line.reason ?? ''}
         onChange={e => update({ reason: e.target.value || null })} /></label>
     <label>Трек<select value={line.track ?? ''} onChange={e => update({ track: e.target.value || null })}>
-      <option value="">Без трека</option>{options(data.tracks)}</select></label>
+      <option value="">Без трека</option>{Object.entries(data.tracks).map(([code, name]) =>
+        !data.archived_tracks.includes(code) || code === line.track
+          ? <option key={code} value={code}>{name}{data.archived_tracks.includes(code) && ' · в архиве'}</option>
+          : null)}</select></label>
     <label>Возможность<select value={line.card_id ?? ''} onChange={e => update({ card_id: e.target.value || null })}>
       <option value="">Без ссылки</option>
       {line.card_id && !data.cards[line.card_id] && <option value={line.card_id} disabled>Карточка недоступна</option>}

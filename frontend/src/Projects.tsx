@@ -79,6 +79,8 @@ export function ProjectForm({ initial, close, reload }: {
           <label>Трек<select name="track" key={String(!!tracks.data)} disabled={!tracks.data}
             defaultValue={base?.spec?.track ?? ''}>
             <option value="">Без привязки</option>
+            {base?.spec?.track && tracks.data && !(base.spec.track in tracks.data) &&
+              <option value={base.spec.track}>{base.spec.track} · в архиве</option>}
             {Object.entries(tracks.data ?? {}).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
           </select></label>
         </div>

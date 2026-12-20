@@ -176,6 +176,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/references/years": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Years */
+        get: operations["years_api_references_years_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/references/{category}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** History */
+        get: operations["history_api_references__category__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/references/{category}/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change */
+        put: operations["change_api_references__category___code__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/plans": {
         parameters: {
             query?: never;
@@ -1442,6 +1493,12 @@ export interface components {
             owner_name: string;
             /** Start Year */
             start_year: number | null;
+            /** Period Name */
+            period_name?: string | null;
+            /** Period Start */
+            period_start?: string | null;
+            /** Period End */
+            period_end?: string | null;
             /** Goal */
             goal: string;
             /** Editable */
@@ -2228,6 +2285,8 @@ export interface components {
             tracks: {
                 [key: string]: string;
             };
+            /** Archived Tracks */
+            archived_tracks: string[];
             /** Cards */
             cards: {
                 [key: string]: string;
@@ -2397,6 +2456,11 @@ export interface components {
             name: string;
             /** Selected */
             selected: boolean;
+            /**
+             * Active
+             * @default true
+             */
+            active: boolean;
         };
         /** PlanVersion */
         PlanVersion: {
@@ -2507,6 +2571,11 @@ export interface components {
             display_name: string;
             /** Roles */
             roles: string[];
+            /**
+             * Manages References
+             * @default false
+             */
+            manages_references: boolean;
         };
         /** Project */
         Project: {
@@ -2649,6 +2718,71 @@ export interface components {
              * @enum {string}
              */
             transfer_status: "not_requested" | "pending" | "applied" | "offered" | "conflict" | "error";
+        };
+        /** ReferenceChange */
+        ReferenceChange: {
+            /** Expected Version */
+            expected_version: number;
+            /** Name */
+            name: string;
+            /** Active */
+            active: boolean;
+            /** Starts On */
+            starts_on?: string | null;
+            /** Ends On */
+            ends_on?: string | null;
+        };
+        /** ReferenceRevision */
+        ReferenceRevision: {
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "track" | "kind" | "year";
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Active */
+            active: boolean;
+            /** Starts On */
+            starts_on: string | null;
+            /** Ends On */
+            ends_on: string | null;
+            /** Version */
+            version: number;
+            /**
+             * Effective On
+             * Format: date
+             */
+            effective_on: string;
+            /**
+             * Changed At
+             * Format: date-time
+             */
+            changed_at: string;
+            /** Author */
+            author: string | null;
+        };
+        /** ReferenceValue */
+        ReferenceValue: {
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "track" | "kind" | "year";
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Active */
+            active: boolean;
+            /** Starts On */
+            starts_on: string | null;
+            /** Ends On */
+            ends_on: string | null;
+            /** Version */
+            version: number;
         };
         /** Release */
         Release: {
@@ -3358,6 +3492,93 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Achievement"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    years_api_references_years_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReferenceValue"][];
+                };
+            };
+        };
+    };
+    history_api_references__category__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category: "track" | "kind" | "year";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReferenceRevision"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_api_references__category___code__put: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-FTTC-Action": "edit";
+            };
+            path: {
+                category: "track" | "kind" | "year";
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReferenceChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

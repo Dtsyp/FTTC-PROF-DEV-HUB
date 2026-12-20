@@ -89,7 +89,7 @@ function Results({ plans }: { plans: AnnualPlan[] }) {
 
 function Track({ plans, groups }: { plans: AnnualPlan[]; groups: (Group | undefined)[] }) {
   const [expanded, setExpanded] = useState<string>();
-  const name = groups[0]?.name ?? groups[1]?.name;
+  const name = [...new Set(groups.map(group => group?.name).filter(Boolean))].join(' → ');
   const entries = groups.map(group => group && [
     group.items, group.items.filter(activityResult), group.items.filter(item => !activityResult(item)),
   ]);

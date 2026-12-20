@@ -1,4 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import type { components } from './schema';
 import axios from 'axios';
 import { Alert, Button, Drawer, Input } from 'antd';
 import { CalendarDays, Pencil, Plus } from 'lucide-react';
@@ -11,7 +13,7 @@ import { ActivityDescription } from './ActivityDescription';
 import { ReadError } from './ReadError';
 import { type AnnualPlan, type PlanSummary, usePlan, usePlanChange, usePlans } from './planApi';
 import { DraftLinks, DraftPage } from './PlanDrafts';
-import { errorMessage, offline, type Profile } from './session';
+import { errorMessage, offline, readVisible, type Profile } from './session';
 import './plans.css';
 
 const kinds = { training: 'Обучение', event: 'Мероприятие', project: 'Работа над проектом' };
@@ -33,6 +35,11 @@ function PlanEditor({ editor, plan, years, close, opened }: {
   const change = usePlanChange(plan?.id ?? '');
   const [tracks, setTracks] = useState(() => extras(plan));
   const [year, setYear] = useState(() => String(Math.max(new Date().getFullYear(), (years[0]?.start_year ?? 0) + 1)));
+  const periods = useQuery({
+    queryKey: ['references', 'years'], enabled: action === 'create' && !offline,
+    queryFn: ({ signal }) => readVisible<components['schemas']['ReferenceValue'][]>('/references/years', signal),
+  });
+  const period = periods.data?.find(item => item.code === year);
   const exists = years.find(item => item.start_year === Number(year));
   const busy = change.isPending;
   const [initial] = useState(plan);
@@ -40,7 +47,8 @@ function PlanEditor({ editor, plan, years, close, opened }: {
   const [description, setDescription] = useState(editor.action === 'description' ? editor.original ?? '' : '');
   const length = Array.from(description).length;
   const changed = !busy && editor.action === 'description' && selected?.description !== editor.original;
-  const stale = changed || (action === 'result' && (!selected || !!selected.result))
+  const choices = (item?: AnnualPlan) => item?.tracks.filter(t => t.selected && t.active).map(t => t.code).join();
+  const stale = (action === 'add' && choices(initial) !== choices(plan)) || changed || (action === 'result' && (!selected || !!selected.result))
     || (action === 'goal' && initial?.goal !== plan?.goal)
     || ((action === 'tracks' || action === 'add') && extras(initial).join() !== extras(plan).join());
   const unknown = action === 'add' && axios.isAxiosError(change.error)
@@ -80,18 +88,22 @@ function PlanEditor({ editor, plan, years, close, opened }: {
     onClose={() => { if (!busy) close(); }} closable={!busy} keyboard={!busy}>
     <form className="plan-form" id={action === 'add' ? 'activity-form' : undefined} onSubmit={submit}>
       {action === 'create' && <>
-        <label>Год начала<Input type="number" min={1000} max={9998} required value={year}
+        <label>Год начала<Input type="number" list="configured-years" min={1000} max={9998} required value={year}
           onChange={event => setYear(event.target.value)} /></label>
+        <datalist id="configured-years">{periods.data?.map(item =>
+          <option key={item.code} value={item.code}>{item.name}</option>)}</datalist>
+        {periods.isError && <ReadError error={periods.error} retry={() => periods.refetch()} />}
+        {!exists && period && <p>{period.name}{period.starts_on && ' · ' + period.starts_on + ' — ' + period.ends_on}</p>}
         {exists ? <p>ИПР на {yearName(exists.start_year)} уже есть. Можно открыть его без изменений.</p>
-          : <p>Новый план начнётся с обязательного трека Learning. Предыдущие планы останутся доступны в архиве.</p>}
+          : <p>Учебный год выбираете вы. Даты мероприятий на него не влияют. Предыдущие планы останутся доступны в архиве.</p>}
       </>}
       {action === 'tracks' && <>
-        <p>Learning обязателен. Выберите хотя бы один дополнительный трек.</p>
+        <p>{plan?.tracks.find(t => t.code === 'learning')?.name} обязателен. Выберите хотя бы один дополнительный трек.</p>
         <div id="track-options">{plan?.tracks.map(track => <label key={track.code}>
           <input type="checkbox" value={track.code} disabled={track.code === 'learning'}
             checked={track.code === 'learning' || tracks.includes(track.code)}
             onChange={event => setTracks(event.target.checked ? [...tracks, track.code] : tracks.filter(t => t !== track.code))} />
-          {track.name}
+          {track.name}{track.active === false && ' · в архиве'}
         </label>)}</div>
       </>}
       {action === 'goal' && <label>Цель плана<Input.TextArea name="goal" defaultValue={plan?.goal} rows={5} maxLength={2000} required /></label>}
@@ -107,7 +119,7 @@ function PlanEditor({ editor, plan, years, close, opened }: {
         {length > 2000 && <span role="alert">Сократите описание до 2000 символов.</span>}
       </div>}
       {action === 'add' && <>
-        <label>Трек<select name="track" required>{plan?.tracks.filter(t => t.selected).map(t =>
+        <label>Трек<select name="track" required>{plan?.tracks.filter(t => t.selected && t.active !== false).map(t =>
           <option key={t.code} value={t.code}>{t.name}</option>)}</select></label>
         <label>Вид активности<select name="kind">{Object.entries(kinds).map(([code, label]) =>
           <option key={code} value={code}>{label}</option>)}</select></label>
@@ -174,7 +186,8 @@ function PlanDetail({ plan, edit }: { plan: AnnualPlan; edit: (editor: Editor) =
   return <article id="plan-detail">
     <section className="panel plan-summary">
       <div className="section-heading">
-        <h2 id="plan-heading">ИПР · {yearName(plan.start_year)}</h2>
+        <h2 id="plan-heading">ИПР · {plan.period_name ?? yearName(plan.start_year)}</h2>
+        {plan.period_start && <p>{yearName(plan.start_year)} · {plan.period_start} — {plan.period_end}</p>}
         {plan.editable && (ready || !annual) && <Button icon={<Pencil size={15} />} onClick={() => edit({ action: 'goal' })}>
           {plan.goal.trim() ? 'Изменить цель' : 'Указать цель'}
         </Button>}
@@ -278,9 +291,9 @@ function PlanView({ plans, profile, search }: { plans: PlanSummary[]; profile: P
           <CalendarDays size={17} aria-hidden="true" />
           <select aria-label="Учебный год" value={id} onChange={event => openPlan(event.target.value)}>
             {!id && <option value="">Выберите год</option>}
-            {years[0].start_year && <option value={years[0].id}>{yearName(years[0].start_year)}</option>}
+            {years[0].start_year && <option value={years[0].id}>{years[0].period_name ?? yearName(years[0].start_year)}</option>}
             <optgroup label="Архив">{years.slice(years[0].start_year ? 1 : 0).map(item =>
-              <option value={item.id} key={item.id}>{yearName(item.start_year)}{!item.start_year && ' · ' + item.goal.slice(0, 45)}</option>)}</optgroup>
+              <option value={item.id} key={item.id}>{item.period_name ?? yearName(item.start_year)}{!item.start_year && ' · ' + item.goal.slice(0, 45)}</option>)}</optgroup>
           </select>
         </label>}
         {mine && plan?.start_year && <ComparisonLink years={years} id={id} />}

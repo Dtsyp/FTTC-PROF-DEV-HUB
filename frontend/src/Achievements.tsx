@@ -98,11 +98,11 @@ export function AchievementForm({ profile, initial, close, saved }: {
         <div className="date-inputs">
           <label>Тип достижения<select name="kind" required defaultValue={base?.kind ?? ''}>
             <option value="">Выберите тип</option>
-            {Object.entries(options.data.kinds).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+            {Object.entries({ ...options.data.kinds, ...(base && { [base.kind]: base.kind_name }) }).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
           </select></label>
           <label>Трек<select name="track" required defaultValue={base?.track ?? ''}>
             <option value="">Выберите трек</option>
-            {Object.entries(options.data.tracks).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+            {Object.entries({ ...options.data.tracks, ...(base && { [base.track]: base.track_name }) }).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
           </select></label>
         </div>
         <label>Название<Input name="title" required maxLength={300} pattern=".*\S.*" defaultValue={base?.title} /></label>

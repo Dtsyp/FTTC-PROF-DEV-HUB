@@ -80,7 +80,7 @@ def preferences(query: SessionQuery):
           AND NOT EXISTS (SELECT FROM hub.manual_achievements a WHERE a.owner_id = s.owner_id
                           AND a.id = s.id AND a.version > s.version)
     """)
-    tracks = query.connection.execute(text("SELECT code, name FROM hub.tracks ORDER BY code"))
+    tracks = query.connection.execute(text("SELECT code, name FROM taxonomy.latest WHERE category = 'track' ORDER BY code"))
     return SharingOptions(profile=profile.pop("id"), **profile, achievements=shares,
                           vocabulary=SKILLS, tracks=dict(tracks.all()))
 
