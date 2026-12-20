@@ -36,8 +36,8 @@ export function catalogFilters(search: string, query: string) {
     starts_on: from || null, ends_on: to || null, types, tracks,
   };
 
-  function url(changes: Record<string, string | string[]>) {
-    const next = new URLSearchParams(params);
+  function url(changes: Record<string, string | string[]>, base = search) {
+    const next = new URLSearchParams(base);
     for (const [key, value] of Object.entries(changes)) {
       next.delete(key);
       for (const item of [value].flat()) if (item) next.append(key, item);
@@ -54,8 +54,12 @@ export function CatalogFilters({ filters, data, history }: {
 }) {
   const { kind, favorites, dates, from, to, query, types, tracks, error, url } = filters;
   const navigate = useNavigate();
-  const update = (changes: Parameters<Filters['url']>[0]) =>
-    navigate(url(changes), { state: history.state });
+  // Consecutive date edits may arrive before the first navigation renders.
+  const update = (changes: Parameters<Filters['url']>[0]) => {
+    const target = url(changes, history.latest.current);
+    history.latest.current = target.search;
+    navigate(target, { state: history.state });
+  };
   const typeOptions = data.types.map(label => ({ label, value: label }));
   const trackOptions = Object.entries(data.track_names).map(([value, label]) => ({ label, value }));
   const unknown = { label: unspecified, value: missing };
@@ -125,22 +129,26 @@ export function useCatalogHistory() {
   const navigate = useNavigate();
   const { searches } = useContext(HistoryContext)!;
   const typing = useRef<string | null>(null);
-  const [query, setQuery] = useState(() => searches.get(state?.searchKey) ?? '');
+  const latest = useRef(search);
+  // The next filter can be applied before the router commits the first keystroke.
+  // Keep the opaque history key and the visible text in the same render.
+  const [entry, setEntry] = useState(() => ({ query: searches.get(state?.searchKey) ?? '', state }));
 
   useLayoutEffect(() => {
+    latest.current = search;
     if (typing.current !== state?.searchKey) typing.current = null;
-    setQuery(searches.get(state?.searchKey) ?? '');
-  }, [key, state, searches]);
+    setEntry({ query: searches.get(state?.searchKey) ?? '', state });
+  }, [key, state, search, searches]);
 
   // Push once per edit, then update synchronously without racing router transitions.
   function input(value: string) {
     const searchKey = typing.current ?? crypto.randomUUID();
     remember(searches, searchKey, value);
-    setQuery(value);
-    if (!typing.current) navigate({ search }, { state: { searchKey } });
+    setEntry({ query: value, state: { searchKey } });
+    if (!typing.current) navigate({ search: latest.current }, { state: { searchKey } });
     typing.current = searchKey;
   }
-  return { query, input, state, finishInput: () => { typing.current = null; } };
+  return { ...entry, input, latest, finishInput: () => { typing.current = null; } };
 }
 
 export function useCatalogPosition(ready: boolean) {

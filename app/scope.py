@@ -15,18 +15,21 @@ SUPERVISED = """
 
 
 class SessionQuery:
-    def __init__(self, connection: Connection, digest: bytes):
+    def __init__(self, connection: Connection, digest: bytes, expected: str | None):
         self.connection = connection
         self.digest = digest
+        self.expected = expected
 
     def rows(self, statement: str, **params):
         # Zero actor rows means expired session. A NULL object means no match.
         query = text(f"""
-            WITH actor AS ({SESSION_PROFILE}), accessible AS ({statement})
+            WITH actor AS ({SESSION_PROFILE}
+                AND (CAST(:expected_actor AS text) IS NULL OR p.id::text = :expected_actor)
+            ), accessible AS ({statement})
             SELECT accessible.* FROM actor LEFT JOIN accessible ON true
             ORDER BY accessible.id
         """)
-        rows = self.connection.execute(query, {"digest": self.digest, **params}).mappings().all()
+        rows = self.connection.execute(query, {"digest": self.digest, "expected_actor": self.expected, **params}).mappings().all()
         if not rows:
             raise HTTPException(401, "Требуется вход")
         return rows if rows[0]["id"] is not None else []
@@ -44,4 +47,6 @@ def session_query(engine: Engine | None, request: Request):
     if engine is None or digest is None:
         raise HTTPException(401, "Требуется вход")
     with engine.begin() as connection:
-        yield SessionQuery(connection, digest)
+        # A stale tab must not submit its form under a replacement session.
+        # The optional header can only narrow the authenticated scope.
+        yield SessionQuery(connection, digest, request.headers.get("X-FTTC-Profile"))

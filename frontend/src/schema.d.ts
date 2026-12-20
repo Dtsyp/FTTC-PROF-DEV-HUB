@@ -810,6 +810,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/tracks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tracks */
+        get: operations["tracks_api_projects_tracks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{object_id}": {
         parameters: {
             query?: never;
@@ -838,6 +855,195 @@ export interface paths {
         get?: never;
         /** Publish Project */
         put: operations["publish_project_api_projects__object_id__publication_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{object_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Archive Project */
+        put: operations["archive_project_api_projects__object_id__archive_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{object_id}/applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Applications */
+        get: operations["applications_api_projects__object_id__applications_get"];
+        put?: never;
+        /** Apply */
+        post: operations["apply_api_projects__object_id__applications_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{object_id}/applications/{application_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Decide */
+        put: operations["decide_api_projects__object_id__applications__application_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{object_id}/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Invitation */
+        post: operations["invitation_api_projects__object_id__invitations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{object_id}/transfers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Transfer */
+        post: operations["transfer_api_projects__object_id__transfers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{object_id}/transfers/{proposal}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Answer */
+        put: operations["answer_api_projects__object_id__transfers__proposal__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/colleagues/sharing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sharing */
+        get: operations["sharing_api_colleagues_sharing_get"];
+        /** Update Sharing */
+        put: operations["update_sharing_api_colleagues_sharing_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/colleagues/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Search */
+        post: operations["search_api_colleagues_search_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/colleagues/{profile_id}/achievements/{entry_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Achievement */
+        get: operations["achievement_api_colleagues__profile_id__achievements__entry_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inbox */
+        get: operations["inbox_api_notifications_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/{notice_id}/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Mark Seen */
+        put: operations["mark_seen_api_notifications__notice_id__seen_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1245,6 +1451,61 @@ export interface components {
             /** Activities */
             activities: components["schemas"]["PlanActivity"][];
         };
+        /** Applicant */
+        Applicant: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Profile
+             * Format: uuid
+             */
+            profile: string;
+            /** Name */
+            name: string;
+            /** Eligible */
+            eligible: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "application" | "invitation";
+            /** Message */
+            message: string | null;
+        };
+        /** Application */
+        Application: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "application" | "invitation";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "withdrawn" | "accepted" | "rejected" | "closed" | "left" | "removed" | "promoted";
+            /** Message */
+            message: string | null;
+            /** Transfer */
+            transfer: string | null;
+        };
+        /** ApplicationInput */
+        ApplicationInput: {
+            /** Project Version */
+            project_version: number;
+            /** Previous Id */
+            previous_id: string | null;
+            /** Message */
+            message?: string | null;
+        };
         /** Approval */
         Approval: {
             /** Version */
@@ -1265,6 +1526,11 @@ export interface components {
             card_versions?: {
                 [key: string]: number;
             };
+        };
+        /** Archive */
+        Archive: {
+            /** Archived */
+            archived: boolean;
         };
         /** CalendarEntry */
         CalendarEntry: {
@@ -1501,6 +1767,34 @@ export interface components {
             revision: number;
             activity?: components["schemas"]["Activity"] | null;
         };
+        /** Colleague */
+        Colleague: {
+            /** Skills */
+            skills: string[];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Version */
+            version: number;
+            /** Achievements */
+            achievements: components["schemas"]["SharedAchievement"][];
+        };
+        /** ColleagueSearch */
+        ColleagueSearch: {
+            /**
+             * Q
+             * @default
+             */
+            q: string;
+            /** Skill */
+            skill?: string | null;
+            /** Track */
+            track?: string | null;
+        };
         /** DescriptionEdit */
         DescriptionEdit: {
             /** Description */
@@ -1678,6 +1972,23 @@ export interface components {
             /** Field */
             field?: ("responsible" | "due_date" | "status" | "track" | "reason" | "card_id") | null;
         };
+        /** InvitationInput */
+        InvitationInput: {
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /**
+             * Recipient
+             * Format: uuid
+             */
+            recipient: string;
+            /** Project Version */
+            project_version: number;
+            /** Profile Version */
+            profile_version: number;
+        };
         /** Mark */
         Mark: {
             /** Marked */
@@ -1769,6 +2080,49 @@ export interface components {
             id: string;
             /** Created */
             created: boolean;
+        };
+        /** Member */
+        Member: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Profile
+             * Format: uuid
+             */
+            profile: string;
+            /** Name */
+            name: string;
+            /** Eligible */
+            eligible: boolean;
+            /** Transfer */
+            transfer: string | null;
+        };
+        /** Notice */
+        Notice: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Title */
+            title: string;
+            /** Kind */
+            kind: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Seen */
+            seen: boolean;
         };
         /** Opportunity */
         Opportunity: {
@@ -1962,6 +2316,12 @@ export interface components {
             /** Tracks */
             tracks: components["schemas"]["TrackOption"][];
         };
+        /** PersonalStatus */
+        PersonalStatus: {
+            /** Can Apply */
+            can_apply: boolean;
+            current: components["schemas"]["Application"] | null;
+        };
         /** PlanActivity */
         PlanActivity: {
             /**
@@ -2150,6 +2510,8 @@ export interface components {
         };
         /** Project */
         Project: {
+            /** Archived */
+            archived?: boolean | null;
             /**
              * Id
              * Format: uuid
@@ -2159,6 +2521,7 @@ export interface components {
             title: string;
             /** Published */
             published: boolean;
+            spec?: components["schemas"]["ProjectSpec"] | null;
             /** Description */
             description: string | null;
             /** Contact Url */
@@ -2170,6 +2533,7 @@ export interface components {
         };
         /** ProjectFields */
         ProjectFields: {
+            spec?: components["schemas"]["ProjectSpec"] | null;
             /** Title */
             title: string;
             /** Description */
@@ -2189,8 +2553,21 @@ export interface components {
             /** Published */
             published: boolean;
         };
+        /** ProjectSpec */
+        ProjectSpec: {
+            /** Goal */
+            goal?: string | null;
+            /** Roles */
+            roles?: string | null;
+            /** Deadline */
+            deadline?: string | null;
+            /** Track */
+            track?: string | null;
+        };
         /** ProjectSummary */
         ProjectSummary: {
+            /** Archived */
+            archived?: boolean | null;
             /**
              * Id
              * Format: uuid
@@ -2391,6 +2768,14 @@ export interface components {
              */
             sent_at: string;
         };
+        /** Resolution */
+        Resolution: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "accepted" | "rejected" | "withdrawn" | "left" | "removed";
+        };
         /** Result */
         Result: {
             /** Result */
@@ -2516,6 +2901,72 @@ export interface components {
             /** Items */
             items: components["schemas"]["Suggestion"][];
         };
+        /** Share */
+        Share: {
+            /** Skills */
+            skills: string[];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Version */
+            version: number;
+        };
+        /** SharedAchievement */
+        SharedAchievement: {
+            /** Skills */
+            skills: string[];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Track */
+            track: string;
+        };
+        /** Sharing */
+        Sharing: {
+            /** Skills */
+            skills: string[];
+            /**
+             * Profile
+             * Format: uuid
+             */
+            profile: string;
+            /** Version */
+            version: number;
+            /** Visible */
+            visible: boolean;
+            /** Achievements */
+            achievements: components["schemas"]["Share"][];
+        };
+        /** SharingOptions */
+        SharingOptions: {
+            /** Skills */
+            skills: string[];
+            /**
+             * Profile
+             * Format: uuid
+             */
+            profile: string;
+            /** Version */
+            version: number;
+            /** Visible */
+            visible: boolean;
+            /** Achievements */
+            achievements: components["schemas"]["Share"][];
+            /** Vocabulary */
+            vocabulary: {
+                [key: string]: string;
+            };
+            /** Tracks */
+            tracks: {
+                [key: string]: string;
+            };
+        };
         /** Suggestion */
         Suggestion: {
             /**
@@ -2548,6 +2999,13 @@ export interface components {
              */
             rule: "v1";
         };
+        /** Team */
+        Team: {
+            /** Pending */
+            pending: components["schemas"]["Applicant"][];
+            /** Members */
+            members: components["schemas"]["Member"][];
+        };
         /** TrackOption */
         TrackOption: {
             /** Code */
@@ -2559,6 +3017,29 @@ export interface components {
         TrackSelection: {
             /** Extra Tracks */
             extra_tracks: string[];
+        };
+        /** TransferDecision */
+        TransferDecision: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "accepted" | "rejected" | "closed";
+        };
+        /** TransferInput */
+        TransferInput: {
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /**
+             * Membership
+             * Format: uuid
+             */
+            membership: string;
+            /** Project Version */
+            project_version: number;
         };
         /** ValidationError */
         ValidationError: {
@@ -4240,6 +4721,28 @@ export interface operations {
             };
         };
     };
+    tracks_api_projects_tracks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
     read_project_api_projects__object_id__get: {
         parameters: {
             query?: never;
@@ -4347,6 +4850,459 @@ export interface operations {
             };
             /** @description Конфликт версии или не заполнены поля для публикации */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    archive_project_api_projects__object_id__archive_put: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header: {
+                "X-FTTC-Action": "edit";
+            };
+            path: {
+                object_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Archive"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    applications_api_projects__object_id__applications_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                object_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Team"] | components["schemas"]["PersonalStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apply_api_projects__object_id__applications_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-FTTC-Action": "edit";
+            };
+            path: {
+                object_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplicationInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Изменилось состояние проекта, участника или заявки */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_api_projects__object_id__applications__application_id__put: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-FTTC-Action": "edit";
+            };
+            path: {
+                object_id: string;
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Resolution"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Изменилось состояние проекта, участника или заявки */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    invitation_api_projects__object_id__invitations_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-FTTC-Action": "edit";
+            };
+            path: {
+                object_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Изменилось состояние проекта, участника или заявки */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    transfer_api_projects__object_id__transfers_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-FTTC-Action": "edit";
+            };
+            path: {
+                object_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Изменилось состояние проекта, участника или заявки */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answer_api_projects__object_id__transfers__proposal__put: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-FTTC-Action": "edit";
+            };
+            path: {
+                object_id: string;
+                proposal: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Изменилось состояние проекта, участника или заявки */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sharing_api_colleagues_sharing_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharingOptions"];
+                };
+            };
+        };
+    };
+    update_sharing_api_colleagues_sharing_put: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-FTTC-Action": "edit";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Sharing"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharingOptions"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_api_colleagues_search_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ColleagueSearch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Colleague"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    achievement_api_colleagues__profile_id__achievements__entry_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedAchievement"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    inbox_api_notifications_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Notice"][];
+                };
+            };
+        };
+    };
+    mark_seen_api_notifications__notice_id__seen_put: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-FTTC-Action": "edit";
+            };
+            path: {
+                notice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };

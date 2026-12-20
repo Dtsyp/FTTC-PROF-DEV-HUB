@@ -4,11 +4,13 @@ import ruRU from 'antd/locale/ru_RU';
 import { QueryClientProvider, useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useParams, Route, Routes } from 'react-router';
 import { CalendarCheck, CalendarDays, ChevronRight, Compass, FileText, FolderKanban,
-  GraduationCap, House, LogOut, Menu, MessagesSquare, UsersRound, type LucideIcon } from 'lucide-react';
+  Bell, GraduationCap, House, LogOut, Menu, MessagesSquare, UsersRound, type LucideIcon } from 'lucide-react';
 import { changeSession, http, offline, queryClient, useProfile, type Profile } from './session';
 import { clearMeetingAttempt } from './meetingApi';
 import { OutcomeNotice, Outcomes } from './Outcomes';
 import { MeetingDetail, MeetingWorkspace } from './Meetings';
+import { Colleagues } from './Colleagues';
+import { Notifications, useInbox } from './Notifications';
 import { ProjectBoard, ProjectDetail, ProjectForm } from './Projects';
 import { ParticipationDetail, ParticipationList } from './Participation';
 import { AchievementDetail, AchievementForm, Portfolio } from './Achievements';
@@ -78,8 +80,10 @@ function Content({ profile, section }: { profile: Profile; section: string }) {
     case 'participations':
       if (teacher) return id ? <ParticipationDetail id={id} /> : <ParticipationList />;
       break;
+    case 'colleagues': if (teacher && !offline) return <Colleagues key={profile.id} profile={profile.id} />; break;
+    case 'notifications': if (!offline) return <Notifications profile={profile.id} />; break;
     case 'projects': return !id ? <ProjectBoard mine={params.get('mine') === 'true'} />
-      : id === 'new' ? <ProjectForm /> : <ProjectDetail id={id} />;
+      : id === 'new' ? <ProjectForm /> : <ProjectDetail id={id} profile={profile} />;
     case 'recommendations':
       if (!offline && teacher && id) return <Recommendations plan={id} owner={profile.id} />;
       break;
@@ -112,6 +116,10 @@ function Workspace({ profile, preview }: { profile: Profile } & Preview) {
   if (teacher && !offline) groups[0][1].push(['outcomes', 'Итоги встреч', MessagesSquare]);
   if (supervisor) groups.push(['Руководство', [['team', 'Мои сотрудники', UsersRound], ['meetings', 'Встречи 1-на-1', MessagesSquare]]]);
   groups.push(['Развитие', [['catalogs', 'Возможности', Compass], ['projects', 'Доска проектов', FolderKanban]]]);
+  const inbox = useInbox(profile.id);
+  const unread = inbox.isError ? 0 : inbox.data?.filter(item => !item.seen).length;
+  if (!offline && teacher) groups[groups.length - 1][1].push(['colleagues', 'Коллеги', UsersRound]);
+  if (!offline) groups[0][1].push(['notifications', 'Уведомления', Bell]);
   const label = section === 'recommendations' ? 'Подборка по ИПР' : groups.flatMap(g => g[1]).find(item => item[0] === section)?.[1] ?? 'ИПР сотрудника';
   const leave = () => logout.mutate(undefined, {
     onError: () => { setOpen(false); window.scrollTo(0, 0); },
@@ -131,7 +139,8 @@ function Workspace({ profile, preview }: { profile: Profile } & Preview) {
     <nav aria-label="Навигация">{groups.map(([title, items]) => <div key={title}>
       {title && <small>{title}</small>}
       {items.map(([key, name, Icon]) => <Link key={key} to={key === 'home' ? '/' : '/' + key}
-        aria-current={section === key ? 'page' : undefined}><Icon size={20} />{name}</Link>)}
+        aria-current={section === key ? 'page' : undefined}><Icon size={20} />{name}
+          {key === 'notifications' && !!unread && <span className="notice-count">{unread}</span>}</Link>)}
     </div>)}</nav>
     <div className="account">
       <button className="person" onClick={() => { setOpen(false); setIdentity(true); }}><span className="monogram">{initials(profile.display_name)}</span>

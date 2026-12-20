@@ -21,6 +21,8 @@ from .participations import participation_router
 from .plans import plan_router
 from .plan_drafts import draft_router
 from .projects import project_router
+from .colleagues import colleague_router
+from .notifications import notification_router
 from .recommendations import recommendation_router
 
 
@@ -65,6 +67,8 @@ def create_app(*, local_login: bool = False) -> FastAPI:
     api.include_router(outcome_router(engine))
     api.include_router(participation_router(engine))
     api.include_router(project_router(engine))
+    api.include_router(colleague_router(engine))
+    api.include_router(notification_router(engine))
     api.include_router(catalog_router(engine))
     api.include_router(recommendation_router(engine))
 
@@ -93,6 +97,8 @@ def create_app(*, local_login: bool = False) -> FastAPI:
     @api.get("/catalogs/new", include_in_schema=False)
     @api.get("/catalogs/review", include_in_schema=False)
     @api.get("/catalogs/{object_id:uuid}", include_in_schema=False)
+    @api.get("/colleagues", include_in_schema=False)
+    @api.get("/notifications", include_in_schema=False)
     @api.get("/projects", include_in_schema=False)
     @api.get("/projects/new", include_in_schema=False)
     @api.get("/projects/{object_id:uuid}", include_in_schema=False)

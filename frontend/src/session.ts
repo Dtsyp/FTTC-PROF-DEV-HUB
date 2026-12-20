@@ -83,13 +83,14 @@ window.addEventListener('focus', async () => {
   if (closed) return;
   // invalidateQueries would reuse an initial GET sent before publication changed.
   await queryClient.cancelQueries({ predicate: q => q.state.status === 'pending'
-    && (q.queryKey[0] === 'outcomes' || q.queryKey[0] === 'achievements' || q.queryKey[0] === 'catalogs' || q.queryKey[0] === 'participations'
+    && (q.queryKey[0] === 'colleagues' || q.queryKey[0] === 'notifications' || q.queryKey[0] === 'projects' || q.queryKey[0] === 'outcomes' || q.queryKey[0] === 'achievements' || q.queryKey[0] === 'catalogs' || q.queryKey[0] === 'participations'
       || q.queryKey[0] === 'plans' || (q.queryKey[0] === 'meetings' && q.queryKey[3] === 'plan')) });
   if (!closed) void queryClient.invalidateQueries();
 });
 
 http.interceptors.request.use(config => {
   assertCurrentSession();
+  if (!offline && profileId) config.headers.set('X-FTTC-Profile', profileId);
   return config;
 });
 http.interceptors.response.use(response => {
@@ -135,6 +136,13 @@ export async function readVisible<T>(path: string, signal: AbortSignal, body?: o
     }
     throw error;
   }
+}
+
+// Also cancel the initial read, which invalidateQueries alone would reuse.
+export async function refreshVisible(queryKey: readonly unknown[]) {
+  await queryClient.cancelQueries({ queryKey });
+  assertCurrentSession();
+  return queryClient.invalidateQueries({ queryKey });
 }
 
 export function errorMessage(error: unknown) {

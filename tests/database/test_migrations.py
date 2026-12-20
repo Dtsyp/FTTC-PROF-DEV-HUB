@@ -239,6 +239,7 @@ class MigrationTest(unittest.TestCase):
         alembic("current", "--check-heads")
 
         self.check_participation_upgrade(migrator, app, profile, card)
+        self.check_project_applications(migrator, app, profile)
 
     def check_participation_upgrade(self, migrator, app, profile, card):
         alembic("downgrade", "0006_project_board")
@@ -489,3 +490,76 @@ class MigrationTest(unittest.TestCase):
                 SELECT p.start_year, a.result FROM hub.plans p
                 JOIN hub.plan_activities a ON a.plan_id = p.id WHERE p.id = :plan AND a.id = :activity
             """), {"plan": plan, "activity": activity}).one(), (2024, "SYN-FACT"))
+
+    def check_project_applications(self, migrator, app, author):
+        with migrator.begin() as conn:
+            project = conn.scalar(text("""
+                INSERT INTO hub.projects (author_id, title, description, contact_url, published)
+                VALUES (:id, 'SYN-66', 'SYN', 'https://example.invalid/project', true) RETURNING id
+            """), {"id": author})
+            conn.execute(text("""
+                WITH applicants AS (
+                    INSERT INTO hub.profiles (provider, subject, display_name, roles)
+                    SELECT 'local-synthetic', status, 'SYN-66', '{teacher}'
+                    FROM (VALUES ('pending'), ('accepted')) v(status) RETURNING id, subject
+                )
+                INSERT INTO hub.project_applications (project_id, applicant_id, status, message)
+                SELECT :project, id, subject, 'SYN-66' FROM applicants
+            """), {"project": project})
+            params = dict(author=author, project=project)
+            conn.execute(text("INSERT INTO hub.project_specs (project_id, goal) VALUES (:project, 'SYN')"), params)
+            conn.execute(text("INSERT INTO hub.colleague_profiles (id, visible) VALUES (:author, true)"), params)
+            conn.execute(text("""
+                WITH entry AS (
+                    INSERT INTO hub.manual_achievements
+                        (id, owner_id, request_id, version, title, kind, organization, role, track, starts_on)
+                    VALUES (gen_random_uuid(), :author, gen_random_uuid(), 1, 'SYN', 'publication',
+                            'SYN', 'SYN', 'learning', current_date) RETURNING id
+                )
+                INSERT INTO hub.shared_achievements SELECT :author, id, 1, '{writing}' FROM entry
+            """), params)
+            conn.execute(text("""
+                INSERT INTO hub.project_transfers (id, project_id, author_id, membership_id, version)
+                SELECT gen_random_uuid(), p.id, p.author_id, a.id, p.version
+                FROM hub.project_applications a JOIN hub.projects p ON p.id = a.project_id
+                WHERE a.project_id = :project AND a.status = 'accepted'
+            """), params)
+            conn.execute(text("""
+                INSERT INTO hub.notifications (recipient_id, event_id, kind, project_id, for_owner)
+                SELECT applicant_id, id, status, project_id, false FROM hub.project_applications
+                WHERE project_id = :project AND status = 'accepted'
+            """), params)
+
+        def extra(conn):
+            return [conn.execute(text(f"SELECT * FROM hub.{table}")).one() for table in (
+                "project_specs", "project_transfers", "colleague_profiles", "shared_achievements", "notifications")]
+
+        snapshot = text("SELECT * FROM hub.project_applications ORDER BY position")
+        with app.connect() as conn:
+            extra_before = extra(conn)
+            original = conn.execute(snapshot).all()
+            self.assertEqual(len(original), 2)
+            self.assertFalse(conn.scalar(text("""
+                SELECT has_table_privilege('hub.project_applications', 'DELETE')
+                    OR has_column_privilege('hub.project_applications', 'applicant_id', 'UPDATE')
+                    OR has_column_privilege('hub.project_applications', 'status', 'INSERT')
+                    OR has_table_privilege('hub.project_members', 'INSERT')
+            """)))
+        alembic("downgrade", "0016_plan_drafts")
+        with app.connect() as conn:
+            self.assertFalse(conn.scalar(text("SELECT has_schema_privilege('projects_saved_0017', 'USAGE')")))
+        alembic("upgrade", "head")
+        with app.connect() as conn:
+            self.assertEqual(extra(conn), extra_before)
+            self.assertEqual(conn.execute(snapshot).all(), original)
+        alembic("downgrade", "0016_plan_drafts")
+        with app.begin() as conn:
+            for published in (False, True):
+                conn.execute(text("UPDATE hub.projects SET published = :value, version = version + 1 WHERE id = :id"),
+                             {"id": project, "value": published})
+        alembic("upgrade", "head")
+        alembic("current", "--check-heads")
+        with app.connect() as conn:
+            self.assertEqual(conn.scalar(text("SELECT status FROM hub.project_transfers")), "closed")
+            self.assertCountEqual([r.status for r in conn.execute(snapshot)], ["accepted", "closed"])
+            self.assertEqual(conn.scalar(text("SELECT count(*) FROM hub.project_members")), 1)
