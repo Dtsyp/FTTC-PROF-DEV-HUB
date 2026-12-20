@@ -123,6 +123,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/achievements/track-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Suggest */
+        post: operations["suggest_api_achievements_track_suggestions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/achievements/options": {
         parameters: {
             query?: never;
@@ -1137,6 +1154,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/catalog-cards/track-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Suggest */
+        post: operations["suggest_api_catalog_cards_track_suggestions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/catalog-cards/editor-options": {
         parameters: {
             query?: never;
@@ -1263,6 +1297,13 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** Acceptance */
+        Acceptance: {
+            /** Codes */
+            codes: string[];
+            /** Fingerprint */
+            fingerprint: string;
+        };
         /** Achievement */
         Achievement: {
             /** Kind */
@@ -1332,6 +1373,7 @@ export interface components {
              * Format: uuid
              */
             expected_profile: string;
+            accepted?: components["schemas"]["Acceptance"] | null;
         };
         /** AchievementEdit */
         AchievementEdit: {
@@ -1364,6 +1406,7 @@ export interface components {
              * Format: uuid
              */
             expected_profile: string;
+            accepted?: components["schemas"]["Acceptance"] | null;
             /** Version */
             version: number;
         };
@@ -1736,6 +1779,7 @@ export interface components {
             card_type?: string | null;
             /** Tracks */
             tracks?: string[];
+            accepted?: components["schemas"]["Acceptance"] | null;
         };
         /** CatalogList */
         CatalogList: {
@@ -2223,6 +2267,17 @@ export interface components {
             participation_id: string | null;
             /** Planning Version */
             planning_version: number | null;
+        };
+        /** Option */
+        Option: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Track Version */
+            track_version: number;
+            /** Reasons */
+            reasons: string[];
         };
         /** OutcomeInbox */
         OutcomeInbox: {
@@ -3133,6 +3188,29 @@ export interface components {
              */
             rule: "v1";
         };
+        /** SuggestionInput */
+        SuggestionInput: {
+            /** Object Id */
+            object_id?: string | null;
+            /** Kind */
+            kind?: string | null;
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+        };
+        /** SuggestionView */
+        SuggestionView: {
+            /** Version */
+            version: number;
+            /** Kind Version */
+            kind_version: number | null;
+            /** Options */
+            options: components["schemas"]["Option"][];
+            /** Key */
+            key: string;
+        };
         /** Team */
         Team: {
             /** Pending */
@@ -3348,6 +3426,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    suggest_api_achievements_track_suggestions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuggestionInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestionView"];
                 };
             };
             /** @description Validation Error */
@@ -5615,6 +5726,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CatalogList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    suggest_api_catalog_cards_track_suggestions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuggestionInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestionView"];
                 };
             };
             /** @description Validation Error */

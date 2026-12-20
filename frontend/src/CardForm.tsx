@@ -1,3 +1,4 @@
+import { useTrackSuggestions } from './TrackSuggestions';
 import { Link, useNavigate } from 'react-router';
 import axios from 'axios';
 import { useState, type FormEvent } from 'react';
@@ -21,10 +22,19 @@ export function CardForm({ initialCard, onClose, onReload }: {
   const [start, setStart] = useState(card?.starts_on ?? '');
   const [end, setEnd] = useState(card?.ends_on ?? '');
 
+  const tracks = useTrackSuggestions('catalogs', card?.id, type, card?.title ?? '', card?.review?.tracks ?? []);
+  if (tracks.denied) return <Alert type="warning" role="alert" title="Раздел недоступен" />;
+
+  function toggle(code: string, checked: boolean) {
+    tracks.manual(checked ? [...tracks.selected, code] : tracks.selected.filter(item => item !== code));
+  }
+
   if (options.isPending) return <p role="status">Загружаем форму…</p>;
   const error = options.isError && <ReadError error={options.error} retry={() => options.refetch()} />;
   if (!options.data) return error || <Alert type="warning" role="alert" title="Раздел недоступен" />;
   const types = options.data.types[kind] ?? [];
+  const unavailable = tracks.selected.filter(code =>
+    !(code in options.data!.tracks) && !card?.review?.tracks.includes(code));
 
   const conflict = card && axios.isAxiosError(mutation.error)
     && mutation.error.response?.headers['x-fttc-conflict'] === 'stale-version';
@@ -38,7 +48,7 @@ export function CardForm({ initialCard, onClose, onReload }: {
     const fields: Fields = {
       title: value('title'),
       card_type: type || null,
-      tracks: values.getAll('tracks').map(String),
+      tracks: tracks.selected, accepted: tracks.accepted,
       catalog_kind: catalog === 'external' || catalog === 'internal' ? catalog : null,
       source_url: value('source_url') || null,
       starts_on: start || null,
@@ -59,7 +69,7 @@ export function CardForm({ initialCard, onClose, onReload }: {
     {error}
     <form onSubmit={submit}>
       <fieldset className="card-fields" disabled={mutation.isPending}>
-        <label>Название<Input name="title" required maxLength={300} defaultValue={card?.title} /></label>
+        <label>Название<Input name="title" required maxLength={300} defaultValue={card?.title} onChange={e => tracks.setTitle(e.target.value)} /></label>
         <label>Каталог<select name="catalog_kind" value={kind} required={card?.published}
           onChange={event => { setKind(event.target.value); setType(''); }}>
           <option value="">Не указан</option>
@@ -72,17 +82,25 @@ export function CardForm({ initialCard, onClose, onReload }: {
         </select></label>
         <fieldset><legend>Треки</legend>
           <div className="track-choices">
+            {unavailable.map(code => <label key={code}>
+              <input type="checkbox" name="tracks" value={code} checked onChange={() => toggle(code, false)} />
+              {card?.track_names[code] ?? code} · больше недоступен
+            </label>)}
             {card?.review?.tracks.filter(code => !(code in options.data!.tracks)).map(code => <label key={code}>
-              <input type="checkbox" name="tracks" value={code} defaultChecked />
+              <input type="checkbox" name="tracks" value={code} checked={tracks.selected.includes(code)}
+                onChange={e => toggle(code, e.target.checked)} />
               {card.track_names[code] ?? code} · в архиве
             </label>)}
             {Object.entries(options.data.tracks).map(([code, name]) => <label key={code}>
-              <input type="checkbox" name="tracks" value={code} defaultChecked={card?.review?.tracks.includes(code)} />
+              <input type="checkbox" name="tracks" value={code} checked={tracks.selected.includes(code)}
+                onChange={e => toggle(code, e.target.checked)} />
               {name}
             </label>)}
           </div>
+          {!!unavailable.length && <p role="alert">Снимите отметку с недоступного трека перед сохранением.</p>}
           <p className="hint">Можно выбрать несколько треков или оставить поле пустым.</p>
         </fieldset>
+        {tracks.panel}
         <fieldset><legend>Дата или период</legend>
           <div className="date-inputs">
             <label>Начало<Input type="date" name="starts_on" value={start} onChange={event => setStart(event.target.value)} required={Boolean(end)} /></label>
@@ -107,7 +125,7 @@ export function CardForm({ initialCard, onClose, onReload }: {
         </>} />
         : mutation.isError && <Alert type="error" role="alert" title={errorMessage(mutation.error)} />}
       <div className="actions">
-        <Button htmlType="submit" type="primary" loading={mutation.isPending}>
+        <Button htmlType="submit" type="primary" disabled={!!unavailable.length} loading={mutation.isPending}>
           {card ? 'Сохранить изменения' : 'Сохранить черновик'}
         </Button>
         {onClose ? <Button onClick={onClose} disabled={mutation.isPending}>Отмена</Button> : <Link to="/catalogs">К каталогу</Link>}
