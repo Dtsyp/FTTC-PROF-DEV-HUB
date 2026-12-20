@@ -49,7 +49,11 @@ def create_app(*, local_login: bool = False, demo_url: URL | None = None,
                            has_database_privilege(current_database(), 'CREATE'),
                            pg_has_role(current_user, 'fttc_migrator', 'MEMBER'),
                            has_schema_privilege('hub', 'CREATE')
-                    FROM hub.profiles LIMIT 1
+                    FROM hub.profiles
+                    WHERE active AND provider = 'local-synthetic'
+                      AND to_regclass('taxonomy.editors') IS NOT NULL
+                      AND to_regclass('hub.reminder_status') IS NOT NULL
+                    LIMIT 1
                 """)).one_or_none()
                 if identity != ("fttc_app", "fttc_demo", 17, False, False, False):
                     raise RuntimeError("Check demo DB role, migrations and initial data")

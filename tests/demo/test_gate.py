@@ -54,13 +54,26 @@ class DemoGateTest(unittest.TestCase):
             conn.exec_driver_sql("REVOKE ALL ON DATABASE fttc_demo FROM PUBLIC")
             conn.exec_driver_sql("GRANT CONNECT ON DATABASE fttc_demo TO fttc_app")
         cls.app_url = test_url.set(database="fttc_demo")
-        subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], check=True,
-                       env=os.environ | {"FTTC_DB_NAME": "fttc_demo"})
+
+        def upgrade(target):
+            subprocess.run([sys.executable, "-m", "alembic", "upgrade", target], check=True,
+                           env=os.environ | {"FTTC_DB_NAME": "fttc_demo"})
+
+        upgrade("0008_pilot_meetings")
         cls.migrator = create_engine(database_url("fttc_migrator").set(database="fttc_demo"))
         cls.addClassCleanup(cls.migrator.dispose)
         with cls.migrator.begin() as conn:
             if not initialize(conn):
                 raise RuntimeError("Expected an empty test database")
+
+            cls.original = conn.execute(text("""
+                INSERT INTO hub.meetings (employee_id, plan_id, author_id, meeting_date,
+                                          agreements, staff_comment, request_id)
+                SELECT owner_id, id, supervisor_id, '2026-05-15', 'До выпуска', 'Личное', gen_random_uuid()
+                FROM hub.plans JOIN hub.supervision ON employee_id = owner_id
+                RETURNING id, author_id
+            """)).one()
+        upgrade("head")
 
         cls.password = secrets.token_urlsafe(32)
         temporary = Path(cls.enterClassContext(tempfile.TemporaryDirectory()))
@@ -110,7 +123,7 @@ class DemoGateTest(unittest.TestCase):
         with self.serve("a" * 40):
             self.assertEqual(self.request("/healthz")[0], 200)
             direct = str(uuid4())
-            for path in ("/", "/profile.js", "/openapi.json", "/api/me", "/api/demo/version",
+            for path in ("/", "/api/notifications", "/openapi.json", "/api/me", "/api/demo/version",
                          "/meetings/" + direct, "/api/meetings/" + direct):
                 for password in (None, "incorrect"):
                     with self.subTest(path=path, has_password=password is not None):
@@ -121,10 +134,13 @@ class DemoGateTest(unittest.TestCase):
                         self.assertFalse(body)
             self.assertEqual(self.request("/", password=self.password, headers={"Host": "other.example.test"})[0], 400)
             self.assertEqual(self.request("/api/me", password=self.password)[0], 401)
-            status, headers, body = self.request("/meetings/" + direct, headers={"Accept": "text/html"})
-            self.assertEqual(status, 401)
-            self.assertIn("Вход в кабинет".encode(), body)
-            self.assertNotIn("WWW-Authenticate", headers)
+            for path in ("/", "/plans", "/team", "/calendar", "/catalogs/review",
+                         "/meetings/" + direct, "/notifications/" + direct):
+                with self.subTest(page=path):
+                    status, headers, body = self.request(path, headers={"Accept": "text/html"})
+                    self.assertEqual(status, 401)
+                    self.assertIn("Вход в кабинет".encode(), body)
+                    self.assertNotIn("WWW-Authenticate", headers)
             status, _, shell = self.request("/login")
             self.assertEqual(status, 200)
             self.assertIn(b"/demo-assets/assets/", shell)
@@ -168,10 +184,14 @@ class DemoGateTest(unittest.TestCase):
             self.assertIn(status, (404, 405))
             self.assertNotIn("Set-Cookie", denied_headers)
             self.assertEqual(self.request("/api/me", headers=authenticated)[2], current[2])
+            for origin in ({}, {"Origin": "https://other.example.test"}):
+                invalid = authenticated | {"X-FTTC-Action": "session"} | origin
+                self.assertEqual(self.request("/api/auth/logout", method="POST", headers=invalid)[0], 403)
+                self.assertEqual(self.request("/api/me", headers=authenticated)[0], 200)
             logout = authenticated | {"Origin": ORIGIN, "X-FTTC-Action": "session"}
             self.assertEqual(self.request("/api/auth/logout", method="POST", headers=logout)[0], 204)
             self.assertEqual(self.request("/api/me", headers=authenticated)[0], 401)
-            self.assertEqual(self.request("/profile.js", headers=authenticated)[0], 401)
+            self.assertEqual(self.request("/api/notifications", headers=authenticated)[0], 401)
             self.assertEqual(self.request("/api/auth/local-login", method="POST", headers=logout)[0], 401)
 
     def sign_in(self, page, account):
@@ -197,11 +217,12 @@ class DemoGateTest(unittest.TestCase):
             second = first.context.new_page()
             first.goto("/")
             second.goto("/login")
+            # Both tabs reload the cabinet and request the new profile over HTTPS.
             self.sign_in(first, "teacher-a")
-            expect(first.locator("#profile-name")).to_contain_text("SYN-PROFILE-A")
+            expect(first.locator("#profile-name")).to_contain_text("SYN-PROFILE-A", timeout=15_000)
             self.sign_in(second, "supervisor-a")
-            expect(second.locator("#profile-name")).to_contain_text("SYN-PROFILE-SUP-A")
-            expect(first.locator("#profile-name")).to_contain_text("SYN-PROFILE-SUP-A")
+            expect(second.locator("#profile-name")).to_contain_text("SYN-PROFILE-SUP-A", timeout=15_000)
+            expect(first.locator("#profile-name")).to_contain_text("SYN-PROFILE-SUP-A", timeout=15_000)
 
     def test_meeting_survives_release_and_reseed(self):
         agreed = "Сверить программу практикума."
@@ -233,7 +254,7 @@ class DemoGateTest(unittest.TestCase):
                 page.get_by_role("button", name="Войти в кабинет").click()
                 expect(page.get_by_role("alert")).to_contain_text("Неверный демопароль")
                 self.sign_in(page, "teacher-a")
-                expect(page.locator("#profile-name")).to_contain_text("SYN-PROFILE-A")
+                expect(page.locator("#profile-name")).to_contain_text("SYN-PROFILE-A", timeout=15_000)
                 page.goto("/meetings/" + meeting)
                 self.assertEqual(page.evaluate(
                     "(id) => fetch('/api/meeting-comments/' + id).then(r => r.status)", meeting), 404)
@@ -250,7 +271,16 @@ class DemoGateTest(unittest.TestCase):
                 self.assertEqual(page.evaluate(
                     "(id) => fetch('/api/meetings/' + id).then(r => r.json()).then(m => m.id)", meeting), meeting)
             with self.migrator.connect() as conn:
-                self.assertEqual(conn.scalar(text("SELECT count(*) FROM hub.meetings")), 1)
+                self.assertEqual(conn.scalar(text("SELECT count(*) FROM hub.meetings")), 2)
+
+    def test_upgrade_preserves_meeting_and_its_grant(self):
+        with self.migrator.connect() as conn:
+            self.assertEqual(conn.execute(text("""
+                SELECT author_id, agreements, staff_comment, reader_id
+                FROM hub.meetings JOIN hub.meeting_comment_readers ON meeting_id = id
+                WHERE id = :meeting
+            """), {"meeting": self.original.id}).one(),
+                (self.original.author_id, "До выпуска", "Личное", self.original.author_id))
 
     def test_database_url_requires_the_expected_role_database_and_tls(self):
         dsn = self.app_url.update_query_dict({"sslmode": "verify-full"})
