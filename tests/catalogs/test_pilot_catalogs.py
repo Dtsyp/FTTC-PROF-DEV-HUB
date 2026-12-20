@@ -655,7 +655,11 @@ class PilotCatalogTest(unittest.TestCase):
         editor = self.context("editor")
         page = editor.new_page()
         card_id = self.create(editor.request, INTERNAL)
-        page.goto(f"/catalogs/{card_id}")
+        # Finish the initial background session check before expiring the
+        # session. This scenario specifically exercises the manual refresh.
+        with page.expect_response(BASE + "/api/notifications") as initial:
+            page.goto(f"/catalogs/{card_id}")
+        self.assertEqual(initial.value.status, 200)
         expect(page.get_by_role("heading", name=INTERNAL["title"], exact=True)).to_be_visible()
         profile = editor.request.get("/api/me").json()["id"]
         with self.db.begin() as conn:

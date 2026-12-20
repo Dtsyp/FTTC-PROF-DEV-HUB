@@ -229,8 +229,12 @@ class InboxTest(OutcomeCase):
         expect(page.get_by_text(LINE["text"], exact=True)).to_be_visible()
         page.locator(".mobile-inbox").click()
         expect(notices).to_have_count(3)
-        self.post(self.path + "/hide", dict(release_id=self.read()[0]["id"], revision=0, line=0))
+        # Revoke after the click, before the server resolves its destination.
+        page.route("**/notifications/*/destination", lambda route: held.append(route), times=1)
         notices.filter(has_text="итоги").locator("a").click()
+        transition = pending_route(page, held)
+        self.post(self.path + "/hide", dict(release_id=self.read()[0]["id"], revision=0, line=0))
+        transition.continue_()
         expect(page.get_by_text("Уведомление недоступно")).to_be_visible()
         page.get_by_text("К уведомлениям").click()
         expect(notices).to_have_count(2)
