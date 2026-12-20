@@ -1,6 +1,7 @@
 import axios, { CanceledError } from 'axios';
 import { QueryClient, useQuery } from '@tanstack/react-query';
 import type { components } from './schema';
+import { notifySessionChange, sessionChangeKey as changeKey } from './sessionChange';
 
 export type Profile = components['schemas']['Profile'];
 
@@ -14,7 +15,6 @@ export const queryClient = new QueryClient({
 export const http = axios.create({ baseURL: '/api', adapter: 'xhr', timeout: 15_000 });
 declare const __FTTC_PREVIEW__: boolean;
 export const offline = typeof __FTTC_PREVIEW__ !== 'undefined' && __FTTC_PREVIEW__;
-const changeKey = 'fttc-session-change';
 
 function sessionMarker() {
   if (offline) return null;
@@ -35,14 +35,7 @@ export async function changeSession(account?: string) {
     account ? { account } : undefined, { timeout: 5000, headers: { 'X-FTTC-Action': 'session' } });
   if (response.status !== 204) throw new Error('Смена профиля не подтверждена');
   closeSession();
-  try { localStorage.setItem(changeKey, crypto.randomUUID()); }
-  catch {
-    if ('BroadcastChannel' in window) {
-      const channel = new BroadcastChannel(changeKey);
-      channel.postMessage('changed');
-      channel.close();
-    }
-  }
+  notifySessionChange();
   if (account) location.reload();
   else location.replace('/');
 }
@@ -98,7 +91,8 @@ http.interceptors.response.use(response => {
   return response;
 }, error => {
   assertCurrentSession();
-  if (axios.isAxiosError(error) && error.response?.status === 401 && profileId) restartSession();
+  if (axios.isAxiosError(error) && error.response?.status === 401
+      && (profileId || error.response.headers['x-fttc-demo-login'] === 'required')) restartSession();
   return Promise.reject(error);
 });
 
