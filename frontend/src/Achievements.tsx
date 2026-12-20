@@ -1,3 +1,4 @@
+import { useTrackSuggestions } from './TrackSuggestions';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Alert, Button, Input, Tag } from 'antd';
@@ -64,6 +65,9 @@ export function AchievementForm({ profile, initial, close, saved }: {
   const [base] = useState(initial);
   const [requestId] = useState(() => crypto.randomUUID());
   const [warning, setWarning] = useState('');
+  const [kind, setKind] = useState(base?.kind ?? '');
+  const tracks = useTrackSuggestions('achievements', base?.id, kind, base?.title ?? '', base ? [base.track] : []);
+  if (tracks.denied) return <>{back}<p role="alert">Форма недоступна</p></>;
   const stale = initial?.version !== base?.version;
   if (options.isPending) return <p role="status">Загружаем типы и треки…</p>;
   if (options.isError && !options.data) return <ReadError error={options.error} retry={() => options.refetch()} />;
@@ -75,7 +79,7 @@ export function AchievementForm({ profile, initial, close, saved }: {
     const form = new FormData(event.currentTarget);
     const read = (key: string) => String(form.get(key) ?? '').trim();
     const fields: Entry = { expected_profile: profile, request_id: requestId,
-      kind: read('kind'), title: read('title'), starts_on: read('starts_on'), ends_on: read('ends_on') || null,
+      kind, accepted: tracks.accepted, title: read('title'), starts_on: read('starts_on'), ends_on: read('ends_on') || null,
       organization: read('organization'), role: read('role'), track: read('track'), link: read('link') || null };
     if (fields.ends_on && fields.ends_on < fields.starts_on) return setWarning('Дата окончания раньше начала.');
     const problem = fields.link && linkWarning(fields.link);
@@ -96,16 +100,18 @@ export function AchievementForm({ profile, initial, close, saved }: {
     <form onSubmit={submit}>
       <fieldset disabled={save.isPending}>
         <div className="date-inputs">
-          <label>Тип достижения<select name="kind" required defaultValue={base?.kind ?? ''}>
+          <label>Тип достижения<select name="kind" required value={kind} onChange={e => setKind(e.target.value)}>
             <option value="">Выберите тип</option>
             {Object.entries({ ...options.data.kinds, ...(base && { [base.kind]: base.kind_name }) }).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
           </select></label>
-          <label>Трек<select name="track" required defaultValue={base?.track ?? ''}>
+          <label>Трек<select name="track" required value={tracks.selected[0] ?? ''}
+            onChange={e => tracks.manual([e.target.value])}>
             <option value="">Выберите трек</option>
             {Object.entries({ ...options.data.tracks, ...(base && { [base.track]: base.track_name }) }).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
           </select></label>
         </div>
-        <label>Название<Input name="title" required maxLength={300} pattern=".*\S.*" defaultValue={base?.title} /></label>
+        {tracks.panel}
+        <label>Название<Input name="title" onChange={e => tracks.setTitle(e.target.value)} required maxLength={300} pattern=".*\S.*" defaultValue={base?.title} /></label>
         <div className="date-inputs">
           <label>Дата или начало периода<Input type="date" name="starts_on" max="9999-12-31" required defaultValue={base?.starts_on} /></label>
           <label>Конец периода (необязательно)<Input type="date" name="ends_on" max="9999-12-31" defaultValue={base?.ends_on ?? ''} /></label>

@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, StringConstraints, field_validator, model_validator
 from sqlalchemy import Engine, text
 
+from .track_suggestions import Acceptance, SuggestionInput, SuggestionView, calculate, decision
 from .auth import EDIT_HEADER, edit_action
 from .reference_data import active_choices, lock_choices
 from .scope import SessionQuery, session_query
@@ -73,6 +74,7 @@ class AchievementCreate(AchievementFields):
     model_config = ConfigDict(extra="forbid")
     request_id: UUID
     expected_profile: UUID
+    accepted: Acceptance | None = None
 
 
 class AchievementEdit(AchievementCreate):
@@ -160,10 +162,23 @@ def save(query: SessionQuery, body: AchievementCreate, object_id: UUID | None = 
         if not receipts:
             raise HTTPException(409, CONFLICT)
         saved = receipts[0]
-        if (saved["version"] != version or (object_id and saved["id"] != object_id)
+        accepted = query.connection.scalar(text("""
+            SELECT decision->'accepted' FROM hub.achievement_decisions
+            WHERE owner_id = :owner AND id = :id AND version = :version
+        """), dict(owner=actor["id"], id=saved["id"], version=saved["version"]))
+        if (accepted != (body.accepted.model_dump() if body.accepted else None)
+                or saved["version"] != version or (object_id and saved["id"] != object_id)
                 or any(saved[k] != v for k, v in fields.items())):
             raise HTTPException(409, "Этим запросом уже сохранены другие данные. Проверьте портфолио.")
         inserted = saved["id"]
+    else:
+        view = calculate(query, "achievement", body.kind, body.title)
+        query.one("""
+            INSERT INTO hub.achievement_decisions (owner_id, id, version, decision)
+            SELECT actor.id, :id, :version, CAST(:snapshot AS jsonb)
+            FROM actor WHERE actor.id = :owner AND 'teacher' = ANY(actor.roles)
+            RETURNING id
+        """, owner=actor["id"], id=inserted, version=version, snapshot=decision(view, body.accepted, [body.track]))
     # Re-check the session after a possible wait on the unique index. A denial
     # raises inside the transaction and rolls the write back.
     return current(query, inserted)
@@ -171,6 +186,15 @@ def save(query: SessionQuery, body: AchievementCreate, object_id: UUID | None = 
 
 def achievement_router(engine: Engine | None) -> APIRouter:
     router = APIRouter(prefix="/api/achievements")
+
+    @router.post("/track-suggestions")
+    def suggest(body: SuggestionInput, request: Request) -> SuggestionView:
+        with session_query(engine, request) as query:
+            if body.object_id:
+                current(query, body.object_id)
+            else:
+                query.one("SELECT id FROM actor WHERE 'teacher' = ANY(roles)")
+            return calculate(query, "achievement", body.kind, body.title)
 
     @router.get("/options")
     def options(request: Request) -> AchievementOptions:

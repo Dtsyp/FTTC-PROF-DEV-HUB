@@ -13,6 +13,8 @@ from .catalog_review import (
     CARD_TYPES, EDITOR, LABEL_JOIN, REVISION_COLUMNS, REVISION_JOIN, TRACK_NAMES,
     EditorOptions, Review, check_labels, lock_card, options, record, require_ready, review,
 )
+from .reference_data import lock_choices
+from .track_suggestions import Acceptance, SuggestionInput, SuggestionView, calculate, decision
 from .auth import EDIT_HEADER, edit_action
 from .scope import SessionQuery, session_query
 
@@ -32,6 +34,7 @@ class CatalogFields(BaseModel):
     registration_until: date | None = None
     card_type: str | None = None
     tracks: list[str] = Field(default_factory=list)
+    accepted: Acceptance | None = None
 
     @model_validator(mode="after")
     def valid_period(self) -> Self:
@@ -205,6 +208,23 @@ def find_cards(query: SessionQuery, filters: CatalogSearch) -> dict:
     return result
 
 
+def record_edit(query: SessionQuery, card_id: UUID, fields: dict, accepted: Acceptance | None,
+                current: dict | None = None) -> None:
+    # check_labels already locked non-empty choices. Empty manual selections need
+    # the same snapshot boundary with the reference editor.
+    if not fields["tracks"]:
+        lock_choices(query)
+    view = calculate(query, "catalog", fields["card_type"], fields["title"])
+    snapshot = decision(view, accepted, fields["tracks"], current["tracks"] if current else None)
+    record(query, card_id, "edit" if current else "create", fields)
+    query.one(f"""
+        INSERT INTO hub.catalog_decisions (card_id, version, decision)
+        SELECT item.id, item.version, CAST(:snapshot AS jsonb)
+        FROM {EDITOR} CROSS JOIN hub.catalog_cards item
+        WHERE item.id = :id RETURNING card_id AS id
+    """, id=card_id, snapshot=snapshot)
+
+
 def catalog_router(engine: Engine | None) -> APIRouter:
     router = APIRouter(prefix="/api/catalog-cards")
     edit = [Depends(edit_action)]
@@ -219,6 +239,16 @@ def catalog_router(engine: Engine | None) -> APIRouter:
         # Read only. Keep the free-text query out of browser history and URL logs.
         with session_query(engine, request) as query:
             return find_cards(query, body)
+
+    @router.post("/track-suggestions")
+    def suggest(body: SuggestionInput, request: Request) -> SuggestionView:
+        with session_query(engine, request) as query:
+            if body.object_id:
+                query.one(f"SELECT item.id FROM hub.catalog_cards item CROSS JOIN {EDITOR} WHERE item.id = :id",
+                          id=body.object_id)
+            else:
+                query.one(f"SELECT actor.id FROM {EDITOR}")
+            return calculate(query, "catalog", body.kind, body.title)
 
     @router.get("/editor-options", response_model=EditorOptions)
     def editor_options(request: Request):
@@ -290,7 +320,7 @@ def catalog_router(engine: Engine | None) -> APIRouter:
                 SELECT :title, :catalog_kind, :starts_on, :ends_on, :source_url FROM {EDITOR}
                 RETURNING id
             """, **fields)
-            record(query, created["id"], "create", fields)
+            record_edit(query, created["id"], fields, body.accepted)
             return query.one(DETAIL, id=created["id"])
 
     @router.put("/{object_id}", response_model=SavedCard, dependencies=edit, openapi_extra=EDIT_HEADER,
@@ -312,7 +342,7 @@ def catalog_router(engine: Engine | None) -> APIRouter:
                     version = item.version + 1
                 FROM {EDITOR} WHERE item.id = :id RETURNING item.id
             """, id=object_id, **fields)
-            record(query, object_id, "edit", fields)
+            record_edit(query, object_id, fields, body.accepted, current)
             return query.one(DETAIL, id=object_id)
 
     @router.put("/{object_id}/publication", response_model=SavedCard, dependencies=edit,

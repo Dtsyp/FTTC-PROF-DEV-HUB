@@ -116,6 +116,9 @@ class MigrationTest(unittest.TestCase):
                 VALUES (:card, 1, 'edit', :author, :author, 'unknown', 'SYN-LEGACY-CARD', NULL, '{learning}')
             """), {"card": card, "author": profile})
             conn.execute(text("""
+                INSERT INTO hub.catalog_decisions VALUES (:card, 1, '{"rule":"v1"}')
+            """), {"card": card})
+            conn.execute(text("""
                 INSERT INTO hub.registration_deadlines VALUES (:id, 1, '2030-03-05')
             """), {"id": card})
             run = conn.scalar(text("""
@@ -125,7 +128,8 @@ class MigrationTest(unittest.TestCase):
         alembic("downgrade", "0012_manual_achievements")
         with app.connect() as conn:
             self.assertFalse(conn.scalar(text("""
-                SELECT has_table_privilege('hub.catalog_saved_0013', 'SELECT')
+                SELECT has_table_privilege('hub.catalog_decisions_saved_0019', 'SELECT')
+                    OR has_table_privilege('hub.catalog_saved_0013', 'SELECT')
                     OR has_table_privilege('hub.registration_deadlines_saved_0014', 'SELECT')
                     OR has_any_column_privilege('hub.recommendation_runs_saved_0014', 'INSERT')
                     OR has_table_privilege('hub.recommendation_runs_saved_0014', 'SELECT')
@@ -136,6 +140,7 @@ class MigrationTest(unittest.TestCase):
             self.assertEqual(conn.execute(text("""
                 SELECT card_id, version, edited_by, state, tracks FROM hub.catalog_revisions
             """)).one(), (card, 1, profile, 'unknown', ['learning']))
+            self.assertEqual(conn.scalar(text("SELECT decision FROM hub.catalog_decisions")), {"rule": "v1"})
             self.assertEqual(conn.scalar(text("SELECT registration_until::text FROM hub.registration_deadlines")),
                              "2030-03-05")
             self.assertEqual(conn.scalar(text("SELECT evidence FROM hub.recommendation_runs WHERE id = :id"),
@@ -144,6 +149,8 @@ class MigrationTest(unittest.TestCase):
             conn.execute(text("DELETE FROM hub.catalog_revisions WHERE card_id = :id"), {"id": card})
 
         for statement in (
+            "UPDATE hub.catalog_decisions SET decision = '{}'",
+            "DELETE FROM hub.achievement_decisions",
             "DELETE FROM hub.registration_deadlines",
             "UPDATE hub.recommendation_runs SET evidence = '{}'",
             "DELETE FROM hub.recommendation_runs",
@@ -340,16 +347,21 @@ class MigrationTest(unittest.TestCase):
                 SELECT :card, :owner, gen_random_uuid(), n, 'SYN', 'publication', 'SYN', 'Автор ' || n,
                        'learning', current_date FROM generate_series(1, 2) AS n
             """), params)
+            conn.execute(text("""
+                INSERT INTO hub.achievement_decisions VALUES (:owner, :card, 2, '{"rule":"v2"}')
+            """), params)
             revisions = conn.execute(text("SELECT * FROM hub.manual_achievements ORDER BY version")).all()
         alembic("downgrade", "0011_catalog_favorites")
         with app.connect() as conn:
             self.assertIsNone(conn.scalar(text("SELECT to_regclass('hub.manual_achievements')")))
             self.assertFalse(conn.scalar(text("""
-                SELECT has_table_privilege('hub.achievements_saved_0012', 'SELECT')
+                SELECT has_table_privilege('hub.achievement_decisions_saved_0019', 'SELECT')
+                    OR has_table_privilege('hub.achievements_saved_0012', 'SELECT')
                     OR has_any_column_privilege('hub.achievements_saved_0012', 'INSERT')
             """)))
         alembic("upgrade", "head")
         with migrator.begin() as conn:
+            self.assertEqual(conn.scalar(text("SELECT decision FROM hub.achievement_decisions")), {"rule": "v2"})
             self.assertEqual(conn.execute(text("SELECT * FROM hub.manual_achievements ORDER BY version")).all(),
                              revisions)
             conn.execute(text("DELETE FROM hub.manual_achievements WHERE owner_id = :owner"), params)

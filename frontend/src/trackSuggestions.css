@@ -1,0 +1,12 @@
+.track-suggestions {
+  display: grid; gap: .55rem; min-width: 0; overflow-wrap: anywhere;
+  border-radius: .75rem; padding: .8rem 1rem; background: #eff4ff; color: #263c6c; font-size: .9rem;
+}
+.track-suggestions p { margin: .18rem 0 0; color: #455777; line-height: 1.5; }
+.suggestion-header, .suggestion-option { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.suggestion-header svg { color: #2854dc; }
+.suggestion-header span { font-size: .82rem; color: #526180; }
+.suggestion-header button { margin-left: auto; }
+.suggestion-option { justify-content: space-between; }
+.suggestion-option > div { flex: 1 1 13rem; min-width: 0; }
+.suggestion-option > strong { color: #107258; }
