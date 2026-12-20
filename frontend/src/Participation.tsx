@@ -164,8 +164,10 @@ export function CardParticipation({ card }: { card: Card }) {
   </section>;
 }
 
-export function ParticipationList({ portfolio = false }: { portfolio?: boolean }) {
+export function ParticipationList({ portfolio = false, represented }: { portfolio?: boolean; represented?: Set<string> }) {
   const list = useParticipations(undefined, portfolio);
+  const items = list.data?.filter(item => !represented?.has(item.id));
+  if (portfolio && represented?.size && !items?.length && !list.isError) return null;
 
   return <>
     <header className="section-heading">
@@ -174,7 +176,7 @@ export function ParticipationList({ portfolio = false }: { portfolio?: boolean }
     </header>
     {list.isPending && <p role="status">Загружаем записи…</p>}
     {list.isError && <ReadError error={list.error} retry={() => list.refetch()} />}
-    {list.data && (list.data.length ? <ul className="cards">{list.data.map(item =>
+    {items && (items.length ? <ul className="cards">{items.map(item =>
       <li key={item.id} className="panel list-card summary">
         <div><div className="tags"><Tag>{catalogNames[item.catalog_kind]}</Tag><Status item={item} /></div>
           <h2><Link to={personalUrl(item)}>{item.title}</Link></h2>

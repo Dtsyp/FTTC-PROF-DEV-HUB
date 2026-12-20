@@ -168,7 +168,7 @@ function Activities({ plan, edit }: { plan: AnnualPlan; edit: (editor: Editor) =
         <td><time dateTime={item.due_date}>{date.format(new Date(item.due_date))}</time></td>
         <td>
           <span className={done ? 'plan-done' : 'plan-pending'}>{!done ? 'Запланировано' :
-            catalog ? 'Участие отмечено' : 'Выполнено'}</span>
+            catalog ? (result === 'Подтверждено независимо' ? 'Участие подтверждено' : 'Участие отмечено') : 'Выполнено'}</span>
           {done && <small>{result}</small>}
           {plan.editable && catalog && <Link to={'/participations/' + item.id}>Открыть личную запись</Link>}
           {plan.editable && !catalog && !done && <Button type="link" onClick={() => edit({ action: 'result', activity: item.id })}>

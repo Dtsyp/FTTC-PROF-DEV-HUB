@@ -860,6 +860,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/portfolio/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mine */
+        get: operations["mine_api_portfolio_evidence_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Queue */
+        get: operations["queue_api_portfolio_reviews_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/reviews/{basis_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Review */
+        put: operations["review_api_portfolio_reviews__basis_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects": {
         parameters: {
             query?: never;
@@ -1632,6 +1683,39 @@ export interface components {
             /** Archived */
             archived: boolean;
         };
+        /** Basis */
+        Basis: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Version */
+            version: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "confirmed" | "missing" | "review" | "revoked" | "refused";
+            /**
+             * Catalog Kind
+             * @enum {string}
+             */
+            catalog_kind: "internal" | "external";
+            /**
+             * Participation Id
+             * Format: uuid
+             */
+            participation_id: string;
+            /** Marked */
+            marked: boolean;
+            /** Field */
+            field: string | null;
+            /** Role */
+            role: string | null;
+            /** History */
+            history: components["schemas"]["Revision"][];
+        };
         /** CalendarEntry */
         CalendarEntry: {
             /**
@@ -2039,6 +2123,35 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** EvidenceItem */
+        EvidenceItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Result Id */
+            result_id: string | null;
+            /** Title */
+            title: string;
+            /** Manual Id */
+            manual_id: string | null;
+            /** Manual Version */
+            manual_version: number | null;
+            /** Bases */
+            bases: components["schemas"]["Basis"][];
+            /** Confirmed */
+            confirmed: boolean;
+        };
+        /** EvidenceReview */
+        EvidenceReview: {
+            /** Version */
+            version: number;
+            /** Result Id */
+            result_id: string | null;
+            /** Accepted */
+            accepted: boolean;
+        };
         /** Feedback */
         Feedback: {
             /** Revision */
@@ -2113,6 +2226,39 @@ export interface components {
             marked: boolean;
             /** Version */
             version: number;
+        };
+        /** Match */
+        Match: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Version */
+            version: number;
+            /**
+             * Catalog Kind
+             * @enum {string}
+             */
+            catalog_kind: "internal" | "external";
+            /** Title */
+            title: string;
+            /** Starts On */
+            starts_on: string | null;
+            /** Role */
+            role: string;
+            /** Existing Role */
+            existing_role: string | null;
+            /** Manual Title */
+            manual_title: string | null;
+            /** Manual Role */
+            manual_role: string | null;
+            /** Manual Date */
+            manual_date: string | null;
+            /** Manual Version */
+            manual_version: number | null;
+            /** Result Id */
+            result_id: string | null;
         };
         /** Meeting */
         Meeting: {
@@ -3038,6 +3184,18 @@ export interface components {
         ReviewQueue: {
             /** Items */
             items: components["schemas"]["ReviewItem"][];
+        };
+        /** Revision */
+        Revision: {
+            /** Version */
+            version: number;
+            /** State */
+            state: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
         };
         /** SavedCard */
         SavedCard: {
@@ -4975,6 +5133,81 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Participation"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mine_api_portfolio_evidence_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceItem"][];
+                };
+            };
+        };
+    };
+    queue_api_portfolio_reviews_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Match"][];
+                };
+            };
+        };
+    };
+    review_api_portfolio_reviews__basis_id__put: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-FTTC-Action": "edit";
+            };
+            path: {
+                basis_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvidenceReview"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
