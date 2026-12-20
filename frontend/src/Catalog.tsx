@@ -138,7 +138,7 @@ export function CatalogDetail({ id, teacher }: { id: string; teacher: boolean })
             <Button onClick={() => setEditing(true)} disabled={publication.isPending || !card.review}>Редактировать</Button>
             <Button aria-label={card.published ? 'Снять с публикации' : 'Опубликовать'}
               type={card.published ? 'default' : 'primary'} loading={publication.isPending}
-              disabled={!card.review || (!card.published && card.review.blockers.length > 0)}
+              disabled={publication.isPending || !card.review || (!card.published && card.review.blockers.length > 0)}
               onClick={() => publication.mutate({ action: 'publish', id, version: card.version, publication: { published: !card.published } })}>
               {card.published ? 'Снять с публикации' : 'Опубликовать'}
             </Button>
@@ -150,6 +150,8 @@ export function CatalogDetail({ id, teacher }: { id: string; teacher: boolean })
         <section className="panel detail-section"><h2>{external ? 'О мероприятии' : 'Когда и как'}</h2>
           <dl>
             <dt>Дата или период</dt><dd><Period card={card} /></dd>
+            {card.venue && <><dt>Площадка</dt><dd>{card.venue}</dd></>}
+            {card.event_format && <><dt>Формат</dt><dd>{card.event_format}</dd></>}
             {card.registration_until && <><dt>Регистрация по (МСК)</dt>
               <dd><Period card={{ starts_on: card.registration_until, ends_on: null }} /></dd></>}
             <dt>Тип возможности</dt><dd>{card.card_type ?? unspecified}</dd>

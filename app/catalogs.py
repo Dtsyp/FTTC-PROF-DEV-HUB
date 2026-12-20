@@ -31,6 +31,8 @@ class CatalogFields(BaseModel):
     starts_on: date | None
     ends_on: date | None
     source_url: HttpUrl | None
+    venue: Title | None = None
+    event_format: Title | None = Field(default=None, max_length=100)
     registration_until: date | None = None
     card_type: str | None = None
     tracks: list[str] = Field(default_factory=list)
@@ -77,6 +79,8 @@ class CatalogCard(CardTitle):
 
 
 class SavedCard(CatalogCard):
+    venue: str | None = None
+    event_format: str | None = None
     registration_until: date | None
 
 
@@ -330,7 +334,7 @@ def catalog_router(engine: Engine | None) -> APIRouter:
             current = lock_card(query, object_id, version)
             fields = body.model_dump(mode="json")
             # Older clients omit the classification. Only explicit null / [] clears it.
-            for key in ("card_type", "tracks", "registration_until"):
+            for key in ("card_type", "tracks", "registration_until", "venue", "event_format"):
                 if key not in body.model_fields_set:
                     fields[key] = current[key]
             check_labels(query, fields, current["tracks"])

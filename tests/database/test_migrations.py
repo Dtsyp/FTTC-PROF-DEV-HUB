@@ -121,6 +121,18 @@ class MigrationTest(unittest.TestCase):
             conn.execute(text("""
                 INSERT INTO hub.registration_deadlines VALUES (:id, 1, '2030-03-05')
             """), {"id": card})
+            conn.execute(text("""
+                INSERT INTO hub.catalog_logistics VALUES (:card, 1, 'SYN-54', 'Онлайн')
+            """), {"card": card})
+            event = conn.scalar(text("""
+                INSERT INTO hub.notification_events (recipient_id, kind, object_id, version)
+                VALUES (:profile, 'catalog_both', :card, 1) RETURNING id
+            """), {"profile": profile, "card": card})
+            notice = conn.scalar(text("""
+                INSERT INTO hub.notifications (recipient_id, kind, event_id, for_owner)
+                VALUES (:profile, 'catalog_both', :event, false) RETURNING id
+            """), {"profile": profile, "event": event})
+            conn.execute(text("UPDATE hub.notifications SET seen = true WHERE id = :id"), {"id": notice})
             run = conn.scalar(text("""
                 INSERT INTO hub.recommendation_runs (plan_id, fingerprint, evidence)
                 VALUES (:id, 'legacy-test', '{"rule":"v1"}') RETURNING id
@@ -128,7 +140,8 @@ class MigrationTest(unittest.TestCase):
         alembic("downgrade", "0012_manual_achievements")
         with app.connect() as conn:
             self.assertFalse(conn.scalar(text("""
-                SELECT has_table_privilege('hub.catalog_decisions_saved_0019', 'SELECT')
+                SELECT has_schema_privilege('saved_inbox_0021', 'USAGE')
+                    OR has_table_privilege('hub.catalog_decisions_saved_0019', 'SELECT')
                     OR has_table_privilege('hub.catalog_saved_0013', 'SELECT')
                     OR has_table_privilege('hub.registration_deadlines_saved_0014', 'SELECT')
                     OR has_any_column_privilege('hub.recommendation_runs_saved_0014', 'INSERT')
@@ -140,6 +153,14 @@ class MigrationTest(unittest.TestCase):
             self.assertEqual(conn.execute(text("""
                 SELECT card_id, version, edited_by, state, tracks FROM hub.catalog_revisions
             """)).one(), (card, 1, profile, 'unknown', ['learning']))
+            self.assertEqual(conn.execute(text("""
+                SELECT e.id, n.seen, l.venue, l.event_format FROM hub.notification_events e
+                JOIN hub.notifications n ON n.event_id = e.id
+                JOIN hub.catalog_logistics l ON (l.card_id, l.version) = (e.object_id, e.version)
+                WHERE n.id = :id
+            """), {"id": notice}).one(), (event, True, 'SYN-54', 'Онлайн'))
+            conn.execute(text("DELETE FROM hub.notifications WHERE id = :id"), {"id": notice})
+            conn.execute(text("DELETE FROM hub.notification_events WHERE id = :id"), {"id": event})
             self.assertEqual(conn.scalar(text("SELECT decision FROM hub.catalog_decisions")), {"rule": "v1"})
             self.assertEqual(conn.scalar(text("SELECT registration_until::text FROM hub.registration_deadlines")),
                              "2030-03-05")

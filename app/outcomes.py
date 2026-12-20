@@ -10,6 +10,7 @@ from sqlalchemy import Engine
 
 from .auth import EDIT_HEADER, edit_action
 from .meetings import MeetingText
+from .notification_events import enqueue
 from .plans import Input
 from .plan_delivery import TransferStatus, deliver
 from .reference_data import active_choices, lock_choices
@@ -453,9 +454,10 @@ def outcome_router(engine: Engine | None) -> APIRouter:
                                                   target_year, employee_id, author_id)
                 SELECT m.id, :version, :selected, CAST(:fields AS jsonb), CAST(:cards AS jsonb),
                        :target_year, m.employee_id, actor.id
-                FROM hub.meetings m JOIN actor ON actor.id = m.author_id WHERE m.id = :meeting RETURNING id
+                FROM hub.meetings m JOIN actor ON actor.id = m.author_id WHERE m.id = :meeting RETURNING id, employee_id
             """, meeting=meeting, version=version, selected=selected, fields=json.dumps(body.fields),
                       cards=json.dumps(cards), target_year=body.target_year)
+            enqueue(query.connection, "outcome", meeting, version, [saved["employee_id"]])
             if any(line.kind == "recommendation" for line in chosen.values()):
                 query.one("""
                     INSERT INTO hub.plan_deliveries (release_id) SELECT :release FROM actor

@@ -10,7 +10,7 @@ import { clearMeetingAttempt } from './meetingApi';
 import { OutcomeNotice, Outcomes } from './Outcomes';
 import { MeetingDetail, MeetingWorkspace } from './Meetings';
 import { Colleagues } from './Colleagues';
-import { Notifications, useInbox } from './Notifications';
+import { NoticeDestination, Notifications, useInbox } from './Notifications';
 import { ProjectBoard, ProjectDetail, ProjectForm } from './Projects';
 import { ParticipationDetail, ParticipationList } from './Participation';
 import { AchievementDetail, AchievementForm, Portfolio } from './Achievements';
@@ -84,7 +84,9 @@ function Content({ profile, section }: { profile: Profile; section: string }) {
       if (teacher) return id ? <ParticipationDetail id={id} /> : <ParticipationList />;
       break;
     case 'colleagues': if (teacher && !offline) return <Colleagues key={profile.id} profile={profile.id} />; break;
-    case 'notifications': if (!offline) return <Notifications profile={profile.id} />; break;
+    case 'notifications':
+      if (!offline) return id ? <NoticeDestination profile={profile.id} id={id} /> : <Notifications profile={profile.id} />;
+      break;
     case 'projects': return !id ? <ProjectBoard mine={params.get('mine') === 'true'} />
       : id === 'new' ? <ProjectForm /> : <ProjectDetail id={id} profile={profile} />;
     case 'recommendations':
@@ -163,6 +165,10 @@ function Workspace({ profile, preview }: { profile: Profile } & Preview) {
       <div className="topbar">
         <button className="hamburger" aria-label="Открыть меню" onClick={() => setOpen(true)}><Menu /></button>
         <span className="crumb">{label}</span>
+        {!offline && <Link className="mobile-inbox" to="/notifications"
+          aria-label={unread ? 'Уведомления, непрочитанных ' + unread : 'Уведомления'}>
+          <Bell size={21} />{!!unread && <span className="notice-count">{unread}</span>}
+        </Link>}
         {offline && preview && <div className="preview"><small>Прототип</small><div className="chooser">
           <button aria-pressed={teacher} onClick={() => preview('teacher')}>Преподаватель</button>
           <button aria-pressed={supervisor} onClick={() => preview('supervisor')}>Руководитель</button>
@@ -184,7 +190,7 @@ function Workspace({ profile, preview }: { profile: Profile } & Preview) {
 function App({ preview }: Preview) {
   const profile = useProfile();
   const { pathname, search } = useLocation();
-  const protectedView = pathname === '/references' || new URLSearchParams(search).has('draft') || pathname.startsWith('/recommendations/') || new URLSearchParams(search).has('recommendation')
+  const protectedView = pathname.startsWith('/notifications') || pathname === '/references' || new URLSearchParams(search).has('draft') || pathname.startsWith('/recommendations/') || new URLSearchParams(search).has('recommendation')
     || pathname.startsWith('/meetings') || pathname.startsWith('/outcomes') || pathname === '/team'
     || ((pathname === '/plans' || pathname === '/') && isComparison(search))
     || (!!profile.data?.roles.includes('supervisor') && (new URLSearchParams(search).has('plan')

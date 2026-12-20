@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Alert, Button, Tag } from 'antd';
-import { Link } from 'react-router';
+import { useEffect } from 'react';
+import { Link, useLocation } from 'react-router';
 import type { components } from './schema';
 import { catalogNames } from './labels';
 import { RefreshButton } from './RefreshButton';
@@ -58,6 +59,12 @@ export function ReviewQueue() {
 }
 
 export function Evidence({ item, revision }: { item: Item; revision?: number }) {
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (item.bases.some(b => hash === '#basis-' + b.id)) {
+      document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'center' });
+    }
+  }, [hash, item.bases]);
   const active = item.bases.filter(b => b.state === 'confirmed').length;
   return <div className="evidence">
     <div className="tags">
@@ -69,7 +76,8 @@ export function Evidence({ item, revision }: { item: Item; revision?: number }) 
     </div>
     {revision && item.manual_version !== revision &&
       <p>Связь проверена для версии {item.manual_version}. Изменения в новой версии не проверены.</p>}
-    {item.bases.map(b => <div key={b.id} className="evidence-source">
+    {item.bases.map(b => <div key={b.id} id={'basis-' + b.id}
+      data-selected={hash === '#basis-' + b.id} className="evidence-source">
       <Link to={'/participations/' + b.participation_id}>{catalogNames[b.catalog_kind]}</Link>
       {b.field ? <Tag color="gold">Нужны сведения — {b.field}</Tag>
         : <span>{b.role && b.role + ' · '}{statuses[b.state]}</span>}

@@ -53,7 +53,10 @@ export function CardForm({ initialCard, onClose, onReload }: {
       source_url: value('source_url') || null,
       starts_on: start || null,
       ends_on: end || null,
-      ...(!offline && { registration_until: value('registration_until') || null }),
+      ...(!offline && {
+        registration_until: value('registration_until') || null,
+        venue: value('venue') || null, event_format: value('event_format') || null,
+      }),
     };
     mutation.mutate(card ? { action: 'save', id: card.id, version: card.version, fields } : { action: 'create', fields }, {
       onSuccess: result => {
@@ -108,6 +111,13 @@ export function CardForm({ initialCard, onClose, onReload }: {
           </div>
           <p className="hint">Для одного дня укажите начало. Если дата неизвестна, оставьте оба поля пустыми.</p>
         </fieldset>
+        {!offline && <fieldset><legend>Место и формат</legend>
+          <label>Площадка<Input name="venue" maxLength={300} placeholder="Корпус и аудитория или онлайн-платформа"
+            defaultValue={card?.venue ?? ''} /></label>
+          <label>Формат<Input name="event_format" maxLength={100} placeholder="Например, очно или онлайн"
+            defaultValue={card?.event_format ?? ''} /></label>
+          <p className="hint">Об изменениях после публикации узнают те, кто запланировал участие.</p>
+        </fieldset>}
         {!offline && <div>
           <label>Регистрация по (включительно, МСК)<Input type="date" name="registration_until"
             defaultValue={card?.registration_until ?? ''} /></label>

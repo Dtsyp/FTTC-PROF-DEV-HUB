@@ -10,7 +10,7 @@ const key = ['participations'] as const;
 const changeKey = 'fttc-participation-change';
 
 function affected({ queryKey: [resource, view, , section] }: Query) {
-  return (resource === 'achievements' && view === 'evidence') || resource === 'participations' || (resource === 'plans' && view === 'detail')
+  return resource === 'notifications' || resource === 'notice-destination' || (resource === 'achievements' && view === 'evidence') || resource === 'participations' || (resource === 'plans' && view === 'detail')
     || (resource === 'meetings' && section === 'plan');
 }
 

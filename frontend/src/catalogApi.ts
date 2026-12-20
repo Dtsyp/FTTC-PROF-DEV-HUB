@@ -125,6 +125,16 @@ window.addEventListener('pagehide', () => channel?.close());
 async function refreshCards(update: Update, id: string, broadcast = true, version?: number) {
   assertCurrentSession();
   if (broadcast) channel?.postMessage({ update, id, version });
+  // The editor can continue as soon as the card is current, independently
+  // of the inbox request. Withdrawals also invalidate a pending transition.
+  if (!offline && (update === 'publication' || update === 'withdrawn')) {
+    const inbox = { predicate: ({ queryKey: [resource] }: Query) =>
+      resource === 'notifications' || resource === 'notice-destination' };
+    await queryClient.cancelQueries(inbox);
+    assertCurrentSession();
+    if (update === 'withdrawn') void queryClient.resetQueries(inbox);
+    else void queryClient.invalidateQueries(inbox);
+  }
   if (update !== 'favorites') {
     if (update === 'denied') void queryClient.resetQueries({ queryKey: queueKey });
     else {

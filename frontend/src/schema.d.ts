@@ -1153,6 +1153,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/notifications/{notice_id}/destination": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Destination */
+        get: operations["destination_api_notifications__notice_id__destination_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/notifications/{notice_id}/seen": {
         parameters: {
             query?: never;
@@ -1782,6 +1799,10 @@ export interface components {
             time_group: "current" | "past" | "unknown";
             /** Can Edit */
             can_edit: boolean;
+            /** Venue */
+            venue?: string | null;
+            /** Event Format */
+            event_format?: string | null;
             /** Registration Until */
             registration_until: string | null;
             /** Track Names */
@@ -1857,6 +1878,10 @@ export interface components {
             ends_on: string | null;
             /** Source Url */
             source_url: string | null;
+            /** Venue */
+            venue?: string | null;
+            /** Event Format */
+            event_format?: string | null;
             /** Registration Until */
             registration_until?: string | null;
             /** Card Type */
@@ -1986,6 +2011,19 @@ export interface components {
             description: string | null;
             /** Expected Description */
             expected_description: string | null;
+        };
+        /** Destination */
+        Destination: {
+            /**
+             * Section
+             * @enum {string}
+             */
+            section: "projects" | "catalogs" | "outcomes" | "portfolio";
+            /**
+             * Target Id
+             * Format: uuid
+             */
+            target_id: string;
         };
         /** Draft */
         Draft: {
@@ -2354,11 +2392,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            /**
-             * Project Id
-             * Format: uuid
-             */
-            project_id: string;
+            /** Project Id */
+            project_id: string | null;
             /** Title */
             title: string;
             /** Kind */
@@ -3231,6 +3266,10 @@ export interface components {
             time_group: "current" | "past" | "unknown";
             /** Can Edit */
             can_edit: boolean;
+            /** Venue */
+            venue?: string | null;
+            /** Event Format */
+            event_format?: string | null;
             /** Registration Until */
             registration_until: string | null;
         };
@@ -5849,6 +5888,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Notice"][];
+                };
+            };
+        };
+    };
+    destination_api_notifications__notice_id__destination_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Destination"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
