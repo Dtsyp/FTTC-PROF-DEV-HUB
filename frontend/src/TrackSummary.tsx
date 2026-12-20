@@ -7,11 +7,11 @@ const date = new Intl.DateTimeFormat('ru-RU', { timeZone: 'UTC' });
 
 export function TrackSummary({ plan }: { plan: AnnualPlan }) {
   return <div className="track-summary">
-    {trackSummaries(plan).map(({ code, name, items, manual, marks }) => {
-      const done = manual + marks;
+    {trackSummaries(plan).map(({ code, name, items, manual, marks, confirmed }) => {
+      const done = manual + marks + confirmed;
       const counts = <>
         <span className="track-name"><b>{name}</b>
-          <small>{items.length ? `Вручную ${manual} · Самоотметки ${marks}` : 'Нет активностей'}</small>
+          <small>{items.length ? `Вручную ${manual} · Самоотметки ${marks}` : 'Нет активностей'}{confirmed > 0 && ` · Подтверждено ${confirmed}`}</small>
         </span>
         <span>В плане <strong>{items.length}</strong></span>
         <span className="track-done">С результатом <strong>{done}</strong></span>

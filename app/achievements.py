@@ -12,6 +12,7 @@ from sqlalchemy import Engine, text
 
 from .track_suggestions import Acceptance, SuggestionInput, SuggestionView, calculate, decision
 from .auth import EDIT_HEADER, edit_action
+from .evidence import lock_owner
 from .reference_data import active_choices, lock_choices
 from .scope import SessionQuery, session_query
 
@@ -123,6 +124,7 @@ def current(query: SessionQuery, object_id: UUID) -> Achievement:
 def save(query: SessionQuery, body: AchievementCreate, object_id: UUID | None = None) -> Achievement:
     actor = query.one("SELECT id FROM actor WHERE 'teacher' = ANY(roles) AND id = :profile",
                       profile=body.expected_profile)
+    lock_owner(query.connection, actor["id"])
     lock_choices(query)
     previous = None
 

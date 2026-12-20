@@ -9,12 +9,13 @@ import { ParticipationList } from './Participation';
 import { Period } from './labels';
 import { ReadError } from './ReadError';
 import { RefreshButton } from './RefreshButton';
-import { assertCurrentSession, errorMessage } from './session';
+import { assertCurrentSession, errorMessage, offline } from './session';
+import { Evidence, EvidenceList, ReviewQueue, useEvidence } from './Evidence';
 import './achievements.css';
 
 const url = (id: string) => '/portfolio/' + id;
 const back = <nav className="breadcrumb"><Link to="/portfolio">К портфолио</Link></nav>;
-const privacy = 'Запись видна только вам и не влияет на выполнение ИПР.';
+const privacy = 'Ручная запись сама по себе не влияет на выполнение ИПР. При сверке назначенный проверяющий видит название, дату и роль.';
 
 function Origin({ item }: { item: Achievement }) {
   return <div className="tags"><Tag color="geekblue">{item.kind_name}</Tag><Tag>Внесено вручную</Tag></div>;
@@ -22,13 +23,23 @@ function Origin({ item }: { item: Achievement }) {
 
 export function Portfolio() {
   const list = useAchievements();
+  const evidence = useEvidence();
+  const linked = new Map(evidence.data?.map(item => [item.manual_id, item]));
+  const separate = evidence.data?.filter(item => !item.manual_id || (list.isError && !list.data)) ?? [];
+  const represented = new Set(evidence.data?.flatMap(item => item.bases.map(b => b.participation_id)));
   return <>
     <header className="section-heading"><h1>Портфолио</h1>
       <Link className="primary-link" to="/portfolio/new"><Plus size={17} />Добавить достижение</Link>
     </header>
+    <ReviewQueue />
+    <EvidenceList query={evidence} items={separate} />
     <section className="personal-entries" aria-label="Личные достижения">
       <header className="section-heading"><h2>Личные достижения</h2>
-        <RefreshButton refresh={list.refetch} pending={list.isPending} />
+        <div className="actions">
+          {!!evidence.data?.length && !separate.length &&
+            <RefreshButton label="Обновить подтверждения" refresh={evidence.refetch} />}
+          <RefreshButton refresh={list.refetch} pending={list.isPending} />
+        </div>
       </header>
       {list.isPending && <p role="status">Загружаем достижения…</p>}
       {list.isError && <ReadError error={list.error} retry={() => list.refetch()} />}
@@ -38,11 +49,12 @@ export function Portfolio() {
           <div><Origin item={item} />
             <h2><Link to={url(item.id)}>{item.title}</Link></h2>
             <p>{item.role} · {item.organization}</p>
+            {linked.has(item.id) && <Evidence item={linked.get(item.id)!} revision={item.version} />}
           </div>
           <div className="date-summary"><div><Period card={item} /></div><span>{item.track_name}</span></div>
         </li>)}</ul> : <p className="panel empty">Здесь можно записать публикацию, наставничество или другую работу вне каталога.</p>)}
     </section>
-    <ParticipationList portfolio />
+    {(offline || evidence.data) && <ParticipationList portfolio represented={represented} />}
   </>;
 }
 
