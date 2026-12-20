@@ -15,7 +15,7 @@ CARDS = "/api/catalog-cards"
 TITLE = "Мастерская обратной связи"
 
 
-class InboxTest(OutcomeCase):
+class InboxCase(OutcomeCase):
     def setUp(self):
         super().setUp()
         self.editor = self.login("editor")
@@ -90,6 +90,8 @@ class InboxTest(OutcomeCase):
             self.assertEqual(apply_decision(conn, event), "confirmed")
             self.assertEqual(apply_decision(conn, event.model_copy(update={"delivery_id": uuid4()})), "confirmed")
 
+
+class InboxTest(InboxCase):
     def test_planning_publication_replay_and_cancel(self):
         self.plan_event("internal")
         self.update(starts_on="2027-03-11", registration_until="2027-03-09")
