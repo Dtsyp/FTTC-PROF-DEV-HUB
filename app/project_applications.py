@@ -130,7 +130,7 @@ def invite(query: SessionQuery, project_id: UUID, body: InvitationInput):
     if not query.rows("""
         SELECT c.id FROM hub.colleague_profiles c JOIN hub.profiles u ON u.id = c.id CROSS JOIN actor
         WHERE c.id = :recipient AND c.visible AND c.version = :version AND u.active
-          AND u.provider = 'local-synthetic' AND 'teacher' = ANY(u.roles)
+          AND u.provider = :session_provider AND 'teacher' = ANY(u.roles)
           AND c.id <> actor.id AND 'teacher' = ANY(actor.roles) FOR SHARE OF c
     """, recipient=body.recipient, version=body.profile_version):
         raise HTTPException(404, "Профиль недоступен или изменился. Проверьте результаты поиска.",

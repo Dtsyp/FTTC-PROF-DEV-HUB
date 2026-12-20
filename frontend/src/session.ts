@@ -22,19 +22,7 @@ function sessionMarker() {
   catch { return null; }
 }
 
-const initialMarker = sessionMarker();
-let closed = false;
-let profileId: string | undefined;
-
-export function resetPreview() {
-  if (offline) profileId = undefined;
-}
-
-export async function changeSession(account?: string) {
-  const response = await http.post(account ? '/auth/local-login' : '/auth/logout',
-    account ? { account } : undefined, { timeout: 5000, headers: { 'X-FTTC-Action': 'session' } });
-  if (response.status !== 204) throw new Error('Смена профиля не подтверждена');
-  closeSession();
+function announceChange() {
   try { localStorage.setItem(changeKey, crypto.randomUUID()); }
   catch {
     if ('BroadcastChannel' in window) {
@@ -43,7 +31,51 @@ export async function changeSession(account?: string) {
       channel.close();
     }
   }
-  if (account) location.reload();
+}
+
+const destination = 'fttc-login-destination';
+let returnedFromITMO = false;
+export function rememberDestination() {
+  try { sessionStorage.setItem(destination, location.href); } catch { /* Fall back to home. */ }
+}
+
+function finishITMO() {
+  if (offline || location.pathname !== '/') return;
+  const result = new URLSearchParams(location.search).get('login');
+  if (!result) return;
+  let target = '/';
+  try {
+    const saved = sessionStorage.getItem(destination);
+    sessionStorage.removeItem(destination);
+    if (result === 'success' && saved && new URL(saved).origin === location.origin) {
+      target = saved;
+      returnedFromITMO = true;
+    }
+  } catch { /* Storage is optional. */ }
+  history.replaceState(null, '', target);
+  if (result === 'success') return;
+  else if (result === 'denied') return 'ITMO ID не связан с активной учётной записью. Обратитесь к администратору.';
+  else return 'Не удалось войти через ITMO ID. Попробуйте ещё раз или используйте пароль.';
+}
+
+export const loginNotice = finishITMO();
+let initialMarker = sessionMarker();
+let closed = false;
+let profileId: string | undefined;
+
+export function resetPreview() {
+  if (offline) profileId = undefined;
+}
+
+export type SignIn = { login: string; password: string } | { account: string };
+
+export async function changeSession(data?: SignIn) {
+  const path = !data ? '/auth/logout' : 'account' in data ? '/auth/local-login' : '/auth/login';
+  const response = await http.post(path, data, { timeout: 5000, headers: { 'X-FTTC-Action': 'session' } });
+  if (response.status !== 204) throw new Error('Смена профиля не подтверждена');
+  closeSession();
+  announceChange();
+  if (data) location.reload();
   else location.replace('/');
 }
 
@@ -110,6 +142,11 @@ export function useProfile() {
         const { data } = await http.get<Profile>('/me', { signal });
         if (profileId && profileId !== data.id) restartSession();
         assertCurrentSession();
+        if (returnedFromITMO) {
+          returnedFromITMO = false;
+          announceChange();
+          initialMarker = sessionMarker();
+        }
         profileId = data.id;
         return data;
       } catch (error) {
@@ -148,7 +185,9 @@ export async function refreshVisible(queryKey: readonly unknown[]) {
 export function errorMessage(error: unknown) {
   if (axios.isAxiosError(error)) {
     const detail: unknown = error.response?.data?.detail;
-    if (typeof detail === 'string') return detail;
+    // Our API supplies a user-facing recovery message for temporary unavailability.
+    const status = error.response?.status;
+    if (typeof detail === 'string' && detail.trim() && status && (status < 500 || status === 503)) return detail;
     if (error.response?.status === 422) return 'Проверьте значения в полях формы.';
   }
   return 'Сервер не подтвердил запрос. Проверьте подключение и повторите попытку.';

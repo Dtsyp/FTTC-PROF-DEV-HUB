@@ -429,8 +429,11 @@ class ProjectBoardTest(ProjectFixture):
         owner.get_by_role("button", name="Снять с публикации").click()
         expect(owner.get_by_role("button", name="Опубликовать", exact=True)).to_be_visible()
         expect(owner.locator(".project-team li")).to_have_count(1)
-        second.get_by_role("button", name="Обновить").click()
-        expect(second.get_by_text("Проект недоступен")).to_be_visible()
+        # The periodic refresh can already have removed the project and button.
+        hidden = second.get_by_text("Проект недоступен")
+        if not hidden.is_visible():
+            second.get_by_role("button", name="Обновить").click()
+        expect(hidden).to_be_visible()
         expect(second.get_by_text(note)).to_have_count(0)
         expect(second.get_by_role("link", name="Связаться с автором")).to_have_count(0)
         first.goto(url)

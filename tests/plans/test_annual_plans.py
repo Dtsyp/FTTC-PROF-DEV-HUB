@@ -258,7 +258,7 @@ class AnnualPlanTest(unittest.TestCase):
         self.assertNotIn(BASE + "/api/plans", requests)
         page.goto(direct)
         expect(goals).to_have_text(["SYN-OLD", "SYN-NEXT"])
-        page.get_by_role("button", name="Тестовый трек 1, В плане").click()
+        page.get_by_role("button", name="Дополнительный трек 1, В плане").click()
         page.get_by_role("link", name=ACTIVITY["title"]).click()
         expect(page.locator("tr[data-current]")).to_contain_text(ACTIVITY["title"])
         for origin, left, right in ((b, b, b), (b, foreign, c), (foreign, a, b), (b, PLAN, c),

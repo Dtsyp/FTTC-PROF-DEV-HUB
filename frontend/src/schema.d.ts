@@ -2259,6 +2259,18 @@ export interface components {
             /** Profile Version */
             profile_version: number;
         };
+        /** LoginOptions */
+        LoginOptions: {
+            /** Password */
+            password: boolean;
+            /** Itmo */
+            itmo: boolean;
+            /** Accounts */
+            accounts?: [
+                string,
+                string
+            ][] | null;
+        };
         /** Mark */
         Mark: {
             /** Marked */
@@ -3537,9 +3549,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: boolean;
-                    };
+                    "application/json": components["schemas"]["LoginOptions"];
                 };
             };
         };

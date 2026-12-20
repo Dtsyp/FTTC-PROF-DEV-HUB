@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { ConfigProvider, Button, Alert, Drawer } from 'antd';
+import { ConfigProvider, Drawer } from 'antd';
 import ruRU from 'antd/locale/ru_RU';
-import { QueryClientProvider, useMutation, useQuery } from '@tanstack/react-query';
+import { QueryClientProvider, useMutation } from '@tanstack/react-query';
 import { Link, useLocation, useParams, Route, Routes } from 'react-router';
 import { CalendarCheck, CalendarDays, ChevronRight, Compass, FileText, FolderKanban,
   BookOpen, Bell, GraduationCap, House, LogOut, Menu, MessagesSquare, UsersRound, type LucideIcon } from 'lucide-react';
-import { changeSession, http, offline, queryClient, useProfile, type Profile } from './session';
+import { changeSession, offline, queryClient, useProfile, type Profile } from './session';
 import { clearMeetingAttempt } from './meetingApi';
 import { OutcomeNotice, Outcomes } from './Outcomes';
 import { MeetingDetail, MeetingWorkspace } from './Meetings';
@@ -28,36 +28,14 @@ import { PersonalHome, Team, initials } from './Overview';
 import '@fontsource-variable/manrope';
 import './style.css';
 import './cabinet.css';
+import { Login } from './Login';
 
 type Preview = { preview?: (role: 'teacher' | 'supervisor') => void };
-const accounts = [
-  ['teacher-a', 'Войти как преподаватель'], ['supervisor-a', 'Войти как руководитель'],
-  ['editor', 'Войти как редактор'], ['teacher-b', 'Войти под профилем преподавателя Б'],
-  ['admin', 'Войти как ответственный за справочники'],
-  ['supervisor-b', 'Войти под профилем руководителя Б'],
-];
 
 function Brand() {
   return <Link className="brand" to="/" aria-label="В кабинет">
     <span><GraduationCap size={26} /></span><div>Prof Dev Hub<small>Университет ИТМО</small></div>
   </Link>;
-}
-
-function Login() {
-  const options = useQuery({ queryKey: ['options'], queryFn: async ({ signal }) =>
-    (await http.get<{ local_login: boolean }>('/auth/options', { signal })).data });
-  const login = useMutation({ mutationFn: (account: string) => changeSession(account) });
-  return <main className="login"><section className="panel">
-    <Brand /><h1>Требуется вход</h1>
-    {options.isPending && <p role="status">Проверяем способы входа…</p>}
-    {options.isError && <ReadError error={options.error} retry={() => options.refetch()} />}
-    {options.data && (options.data.local_login ? <>
-      <p>Выберите тестовый профиль</p>
-      {accounts.map(([id, label], index) => <Button key={id} type={index === 0 ? 'primary' : 'default'}
-        disabled={login.isPending} onClick={() => login.mutate(id)}>{label}</Button>)}
-    </> : <p>Вход в пилот пока не подключён.</p>)}
-    {login.isError && <Alert type="error" title="Не удалось войти. Проверьте подготовку тестовых профилей." />}
-  </section></main>;
 }
 
 function Content({ profile, section }: { profile: Profile; section: string }) {
@@ -130,7 +108,7 @@ function Workspace({ profile, preview }: { profile: Profile } & Preview) {
   const leave = () => logout.mutate(undefined, {
     onError: () => { setOpen(false); window.scrollTo(0, 0); },
   });
-  const roles = [profile.manages_references && 'Справочники', teacher && 'Преподаватель', supervisor && 'Руководитель'].filter(Boolean).join(' · ');
+  const roles = [profile.roles.includes('admin') && 'Администратор', profile.manages_references && 'Справочники', teacher && 'Преподаватель', supervisor && 'Руководитель'].filter(Boolean).join(' · ');
   useEffect(() => {
     document.title = label + ' · Prof Dev Hub';
     setOpen(false);
@@ -198,7 +176,7 @@ function App({ preview }: Preview) {
   const warning = profile.isError && <ReadError error={profile.error} retry={() => profile.refetch()} />;
   if (warning && (!profile.data || protectedView)) return warning;
   if (profile.isPending) return <p role="status">Проверяем профиль…</p>;
-  return profile.data ? <>{warning}<Workspace profile={profile.data} preview={preview} /></> : <Login />;
+  return profile.data ? <>{warning}<Workspace profile={profile.data} preview={preview} /></> : <Login brand={<Brand />} />;
 }
 
 export function Cabinet({ preview }: Preview) {

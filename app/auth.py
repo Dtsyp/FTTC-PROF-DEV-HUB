@@ -6,7 +6,9 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import Engine, text
+from sqlalchemy import Connection, Engine, text
+
+from .passwords import Credentials, authenticate
 
 COOKIE = "fttc_local_session"
 LIFETIME = timedelta(hours=8)
@@ -16,7 +18,7 @@ SESSION_PROFILE = """
 SELECT p.id, p.display_name, p.roles
 FROM hub.sessions s JOIN hub.profiles p ON p.id = s.profile_id
 WHERE s.token_hash = :digest AND s.expires_at > statement_timestamp()
-  AND p.active AND p.provider = 'local-synthetic'
+  AND p.active AND p.provider = :session_provider
 """
 
 
@@ -32,8 +34,12 @@ class Profile(BaseModel):
     manages_references: bool = False
 
 
+def cookie_name(request: Request) -> str:
+    return "__Host-fttc_session" if request.app.state.public_origin else COOKIE
+
+
 def cookie_hash(request: Request) -> bytes | None:
-    token = request.cookies.get(COOKIE)
+    token = request.cookies.get(cookie_name(request))
     if not token or len(token) != 43 or not token.isascii():
         return None
     return hashlib.sha256(token.encode("ascii")).digest()
@@ -41,8 +47,10 @@ def cookie_hash(request: Request) -> bytes | None:
 
 def require_local_action(request: Request, action: str) -> None:
     origin = request.headers.get("origin")
-    if (request.headers.get("X-FTTC-Action") != action
-            or (origin is not None and origin != str(request.base_url).rstrip("/"))):
+    public = request.app.state.public_origin
+    expected = public or str(request.base_url).rstrip("/")
+    check_origin = public is not None or origin is not None
+    if request.headers.get("X-FTTC-Action") != action or (check_origin and origin != expected):
         raise HTTPException(403, "Изменяющий запрос отклонён")
 
 
@@ -55,12 +63,39 @@ EDIT_HEADER = {"parameters": [{"name": "X-FTTC-Action", "in": "header", "require
                                "schema": {"type": "string", "enum": ["edit"]}}]}
 
 
-def auth_router(engine: Engine | None) -> APIRouter:
+def start_session(conn: Connection, request: Request, response: Response, profile_id: UUID):
+    token = secrets.token_urlsafe(32)
+    conn.execute(text("""
+        INSERT INTO hub.sessions (token_hash, profile_id, expires_at)
+        VALUES (:digest, :id, now() + :ttl)
+    """), {"digest": hashlib.sha256(token.encode("ascii")).digest(), "id": profile_id, "ttl": LIFETIME})
+    conn.execute(text("""
+        DELETE FROM hub.sessions WHERE token_hash = :previous OR expires_at <= now()
+    """), {"previous": cookie_hash(request)})
+    secure = bool(request.app.state.public_origin)
+    response.set_cookie(cookie_name(request), token, max_age=int(LIFETIME.total_seconds()),
+                        httponly=True, secure=secure, samesite="strict", path="/" if secure else "/api")
+
+
+class LoginOptions(BaseModel):
+    password: bool
+    itmo: bool
+    accounts: list[tuple[str, str]] | None = None
+
+
+def auth_router(engine: Engine | None, *, local_login: bool, itmo: bool) -> APIRouter:
     router = APIRouter(prefix="/api")
 
-    @router.get("/auth/options")
-    def options() -> dict[str, bool]:
-        return {"local_login": engine is not None}
+    @router.get("/auth/options", response_model_exclude_none=True)
+    def options() -> LoginOptions:
+        if local_login:
+            return LoginOptions(password=False, itmo=False, accounts=[
+                ("teacher-a", "Войти как преподаватель"), ("supervisor-a", "Войти как руководитель"),
+                ("editor", "Войти как редактор"), ("teacher-b", "Войти под профилем преподавателя Б"),
+                ("admin", "Войти как ответственный за справочники"),
+                ("supervisor-b", "Войти под профилем руководителя Б"),
+            ])
+        return LoginOptions(password=engine is not None, itmo=itmo)
 
     @router.get("/me")
     def me(request: Request) -> Profile:
@@ -71,36 +106,35 @@ def auth_router(engine: Engine | None) -> APIRouter:
             row = conn.execute(text(f"""
                 SELECT actor.*, EXISTS (SELECT FROM taxonomy.editors e WHERE e.profile_id = actor.id)
                     AS manages_references FROM ({SESSION_PROFILE}) actor
-            """), {"digest": digest}).mappings().one_or_none()
+            """), {"digest": digest, "session_provider": request.app.state.auth_provider}).mappings().one_or_none()
         if row is None:
             raise HTTPException(401, "Требуется вход")
         return Profile(**row)
 
-    # Pilot has no identity provider yet. It cannot issue or use local sessions.
     if engine is None:
         return router
 
-    @router.post("/auth/local-login", status_code=204)
-    def login(body: LocalLogin, request: Request) -> Response:
-        require_local_action(request, "session")
-        token = secrets.token_urlsafe(32)
-        with engine.begin() as conn:
-            inserted = conn.execute(text("""
-                INSERT INTO hub.sessions (token_hash, profile_id, expires_at)
-                SELECT :digest, id, now() + :ttl FROM hub.profiles
-                WHERE provider = 'local-synthetic' AND subject = :account AND active
-                RETURNING profile_id
-            """), {"digest": hashlib.sha256(token.encode("ascii")).digest(),
-                   "ttl": LIFETIME, "account": body.account}).scalar_one_or_none()
-            if inserted is None:
-                raise HTTPException(403, "Тестовый профиль недоступен")
-            conn.execute(text("""
-                DELETE FROM hub.sessions WHERE token_hash = :previous OR expires_at <= now()
-            """), {"previous": cookie_hash(request)})
-        response = Response(status_code=204)
-        response.set_cookie(COOKIE, token, max_age=int(LIFETIME.total_seconds()),
-                            httponly=True, samesite="strict", path="/api")
-        return response
+    if local_login:
+        @router.post("/auth/local-login", status_code=204)
+        def login(body: LocalLogin, request: Request) -> Response:
+            require_local_action(request, "session")
+            response = Response(status_code=204)
+            with engine.begin() as conn:
+                profile = conn.scalar(text("""
+                    SELECT id FROM hub.profiles
+                    WHERE provider = 'local-synthetic' AND subject = :account AND active
+                """), {"account": body.account})
+                if profile is None:
+                    raise HTTPException(403, "Профиль недоступен")
+                start_session(conn, request, response, profile)
+            return response
+    else:
+        @router.post("/auth/login", status_code=204)
+        def password_login(body: Credentials, request: Request) -> Response:
+            require_local_action(request, "session")
+            response = Response(status_code=204)
+            authenticate(engine, body, lambda conn, profile: start_session(conn, request, response, profile))
+            return response
 
     @router.post("/auth/logout", status_code=204)
     def logout(request: Request) -> Response:
@@ -109,7 +143,9 @@ def auth_router(engine: Engine | None) -> APIRouter:
             conn.execute(text("DELETE FROM hub.sessions WHERE token_hash = :digest"),
                          {"digest": cookie_hash(request)})
         response = Response(status_code=204)
-        response.delete_cookie(COOKIE, httponly=True, samesite="strict", path="/api")
+        secure = bool(request.app.state.public_origin)
+        response.delete_cookie(cookie_name(request), httponly=True, secure=secure, samesite="strict",
+                               path="/" if secure else "/api")
         return response
 
     return router

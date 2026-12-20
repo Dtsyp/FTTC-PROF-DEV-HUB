@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Alert, Tag } from 'antd';
 import { CircleAlert, CircleCheck, Pencil } from 'lucide-react';
@@ -31,6 +32,9 @@ export function ReviewNotes({ review, version }: { review: Review; version: numb
 export function CatalogReview() {
   const queue = useReviewQueue();
   const [params, setParams] = useSearchParams();
+  // A second change may arrive before React Router renders the first one.
+  const latest = useRef(params);
+  useLayoutEffect(() => { latest.current = params; }, [params]);
   if (queue.isPending) return <p role="status">Загружаем очередь…</p>;
   const error = queue.isError && <ReadError error={queue.error} retry={() => queue.refetch()} />;
   if (!queue.data) return error || <Alert type="warning" role="alert" title="Очередь недоступна" />;
@@ -48,9 +52,10 @@ export function CatalogReview() {
 
   function filter(name: string, label: string, all: string, choices: Record<string, string>) {
     return <label>{label}<select value={selected(name, choices)} onChange={event => {
-      const next = new URLSearchParams(params);
+      const next = new URLSearchParams(latest.current);
       if (event.target.value) next.set(name, event.target.value);
       else next.delete(name);
+      latest.current = next;
       setParams(next, { replace: true });
     }}>
       <option value="">{all}</option>

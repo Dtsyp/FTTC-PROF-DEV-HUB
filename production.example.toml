@@ -1,0 +1,12 @@
+[server]
+host = "127.0.0.1"
+port = 8000
+
+[auth]
+mode = "production"
+public_origin = "https://hub.example.org"
+
+# Добавьте секцию только после регистрации клиента и настройки FTTC_OIDC_CLIENT_SECRET.
+# [oidc]
+# issuer = "https://id.example.org"
+# client_id = "..."

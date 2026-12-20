@@ -157,7 +157,7 @@ class ReferenceTest(unittest.TestCase):
         self.put(TRACK + "extra_1", change("SYN A", 2, False))
         self.put(KIND + "award", change("SYN B", 2, False))
         self.assertEqual([t["name"] for t in request(self.teacher, old)[1]["tracks"] if t["selected"]],
-                         ["Learning", "Тестовый трек 1"])
+                         ["Learning", "Дополнительный трек 1"])
         self.assertEqual(request(self.teacher, current + "/tracks", selection, "PUT")[0], 422)
         self.assertNotIn("extra_1", [t["code"] for t in request(self.teacher, self.plan(2085))[1]["tracks"]])
         activity = dict(kind="event", track="extra_1", title="SYN", due_date="2083-11-01")
@@ -170,7 +170,7 @@ class ReferenceTest(unittest.TestCase):
         self.assertEqual(request(self.teacher, "/achievements", fresh, "POST")[0], 422)
         status, edited = request(self.teacher, "/achievements/" + entry["id"], fresh | {"version": 1}, "PUT")
         self.assertEqual(status, 200, edited)
-        self.assertEqual((edited["kind_name"], edited["track_name"]), ("Награда", "Тестовый трек 1"))
+        self.assertEqual((edited["kind_name"], edited["track_name"]), ("Награда", "Дополнительный трек 1"))
 
     def test_open_activity_form_cannot_fall_back_to_learning(self):
         plan = self.plan(2085)
