@@ -34,3 +34,14 @@
 .notice a { overflow-wrap: anywhere; }
 .notice[data-unread="true"] { border-left: 4px solid var(--accent); }
 .evidence-source[data-selected="true"] { background: #eaf0ff; outline: 4px solid #eaf0ff; border-radius: 6px; }
+
+.reminder-setting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.reminder-setting label { font-weight: 650; cursor: pointer; }
+.reminder-setting p { margin: 5px 0 0; color: #52617c; font-size: 14px; line-height: 1.45; }
+.reminder-setting .ant-alert { grid-column: 1 / -1; }

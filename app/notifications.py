@@ -9,6 +9,7 @@ from sqlalchemy import Engine, text
 
 from .auth import EDIT_HEADER, edit_action
 from .outcomes import RECIPIENT
+from .reminders import REMINDER_EVENTS, ReminderSetting, ReminderStatus, configure, prepare_reminders, setting
 from .scope import SessionQuery, session_query
 
 
@@ -37,6 +38,8 @@ def notify(query: SessionQuery, project: UUID, event: UUID, recipient: UUID, kin
 # An event fixes the audience at publication. A fresh scope can narrow it, never
 # widen it. In particular, cancelling and re-planning must not revive old changes.
 EVENTS = f"""
+    {REMINDER_EVENTS}
+    UNION ALL
     SELECT e.id, e.kind, e.occurred_at, c.title, 'catalogs' AS section, c.id AS target_id
     FROM hub.notification_events e JOIN actor ON actor.id = e.recipient_id
     JOIN hub.catalog_cards c ON c.id = e.object_id AND c.published
@@ -61,14 +64,17 @@ EVENTS = f"""
 def deliver_pending(query: SessionQuery):
     # Pull delivery: the receipt itself acknowledges the event. A failed transaction
     # leaves it pending, concurrent reads race only on the existing unique key.
+    approved = prepare_reminders(query)
     query.rows(f"""
         INSERT INTO hub.notifications (recipient_id, event_id, kind, for_owner)
         SELECT actor.id, e.id, e.kind, false FROM ({EVENTS}) e CROSS JOIN actor
-        WHERE NOT EXISTS (SELECT FROM hub.notifications n
+        WHERE (e.kind <> 'event_reminder' OR EXISTS (
+            SELECT FROM hub.notification_events r WHERE r.id = e.id AND r.object_id = ANY(CAST(:approved AS uuid[]))))
+          AND NOT EXISTS (SELECT FROM hub.notifications n
             WHERE n.recipient_id = actor.id AND n.event_id = e.id AND n.kind = e.kind)
         ORDER BY e.id
         ON CONFLICT (recipient_id, event_id, kind) DO NOTHING RETURNING id
-    """)
+    """, approved=approved)
 
 
 VISIBLE = f"""
@@ -100,6 +106,16 @@ def notification_router(engine: Engine | None):
         with session_query(engine, request) as query:
             deliver_pending(query)
             return sorted(query.rows(VISIBLE), key=lambda item: item["created_at"], reverse=True)
+
+    @router.get("/reminder")
+    def reminder_status(request: Request) -> ReminderStatus:
+        with session_query(engine, request) as query:
+            return setting(query)
+
+    @router.put("/reminder", dependencies=[Depends(edit_action)], openapi_extra=EDIT_HEADER)
+    def set_reminder(body: ReminderSetting, request: Request) -> ReminderStatus:
+        with session_query(engine, request) as query:
+            return configure(query, body)
 
     @router.get("/{notice_id}/destination")
     def destination(notice_id: UUID, request: Request) -> Destination:

@@ -85,7 +85,7 @@ function Content({ profile, section }: { profile: Profile; section: string }) {
       break;
     case 'colleagues': if (teacher && !offline) return <Colleagues key={profile.id} profile={profile.id} />; break;
     case 'notifications':
-      if (!offline) return id ? <NoticeDestination profile={profile.id} id={id} /> : <Notifications profile={profile.id} />;
+      if (!offline) return id ? <NoticeDestination profile={profile.id} id={id} /> : <Notifications profile={profile.id} teacher={teacher} />;
       break;
     case 'projects': return !id ? <ProjectBoard mine={params.get('mine') === 'true'} />
       : id === 'new' ? <ProjectForm /> : <ProjectDetail id={id} profile={profile} />;
@@ -122,7 +122,7 @@ function Workspace({ profile, preview }: { profile: Profile } & Preview) {
   if (supervisor) groups.push(['Руководство', [['team', 'Мои сотрудники', UsersRound], ['meetings', 'Встречи 1-на-1', MessagesSquare]]]);
   groups.push(['Развитие', [['catalogs', 'Возможности', Compass], ['projects', 'Доска проектов', FolderKanban]]]);
   if (!offline && profile.manages_references) groups[0][1].push(['references', 'Справочники', BookOpen]);
-  const inbox = useInbox(profile.id);
+  const inbox = useInbox(profile.id, teacher);
   const unread = inbox.isError ? 0 : inbox.data?.filter(item => !item.seen).length;
   if (!offline && teacher) groups[groups.length - 1][1].push(['colleagues', 'Коллеги', UsersRound]);
   if (!offline) groups[0][1].push(['notifications', 'Уведомления', Bell]);

@@ -2,13 +2,14 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import axios from 'axios';
 import { useEffect } from 'react';
 import { Link, Navigate } from 'react-router';
-import { Alert, Button, Tag } from 'antd';
+import { Alert, Button, Switch, Tag } from 'antd';
 import { assertCurrentSession, errorMessage, http, offline, queryClient, readVisible, refreshVisible } from './session';
 import { RefreshButton } from './RefreshButton';
 import { ReadError } from './ReadError';
 import type { components } from './schema';
 
 const labels: Record<string, string> = {
+  event_reminder: 'Завтра начинается мероприятие',
   catalog_venue: 'Изменилась площадка мероприятия',
   catalog_event_format: 'Изменился формат мероприятия',
   catalog_both: 'Изменились площадка и формат мероприятия',
@@ -21,9 +22,9 @@ const labels: Record<string, string> = {
   left: 'Участник вышел из проекта', removed: 'Ваше участие завершено',
 };
 
-export function useInbox(profile: string) {
+export function useInbox(profile: string, teacher: boolean) {
   return useQuery({
-    queryKey: ['notifications', profile], enabled: !offline, networkMode: 'always',
+    queryKey: ['notifications', profile, teacher], enabled: !offline, networkMode: 'always',
     queryFn: ({ signal }) => readVisible<components['schemas']['Notice'][]>('/notifications', signal),
   });
 }
@@ -45,12 +46,47 @@ export function NoticeDestination({ profile, id }: { profile: string; id: string
   return <Navigate replace to={section === 'portfolio' ? '/portfolio#basis-' + target_id : '/' + section + '/' + target_id} />;
 }
 
-export function Notifications({ profile }: { profile: string }) {
-  const inbox = useInbox(profile);
+function ReminderPreference({ profile }: { profile: string }) {
+  const queryKey = ['reminder', profile];
+  const path = '/notifications/reminder';
+  const preference = useQuery({
+    queryKey,
+    queryFn: ({ signal }) => readVisible<components['schemas']['ReminderStatus']>(path, signal),
+  });
+  const save = useMutation({
+    mutationFn: async (enabled: boolean) => {
+      const body: components['schemas']['ReminderSetting'] = { enabled };
+      return (await http.put<components['schemas']['ReminderStatus']>(path, body,
+        { headers: { 'X-FTTC-Action': 'edit' } })).data;
+    },
+    onSettled: async data => {
+      await queryClient.cancelQueries({ queryKey });
+      assertCurrentSession();
+      if (data) queryClient.setQueryData(queryKey, data);
+      else await queryClient.invalidateQueries({ queryKey });
+      await refreshVisible(['notifications', profile]);
+    },
+  });
+  if (preference.isError) return <ReadError error={preference.error} retry={preference.refetch} />;
+  if (!preference.data) return null;
+  return <section className="panel reminder-setting">
+    <div>
+      <label htmlFor="event-reminder">Напоминания о мероприятиях</label>
+      <p>Накануне в 09:00 по Москве для событий из моего календаря</p>
+    </div>
+    <Switch id="event-reminder" checked={preference.data.enabled} loading={save.isPending}
+      onChange={enabled => save.mutate(enabled)} />
+    {preference.data.paused && <Alert type="warning" title="Доставка приостановлена до проверки данных. Вы можете пропустить напоминание." />}
+    {save.isError && <Alert type="error" title={errorMessage(save.error)} />}
+  </section>;
+}
+
+export function Notifications({ profile, teacher }: { profile: string; teacher: boolean }) {
+  const inbox = useInbox(profile, teacher);
   const mark = useMutation({
     mutationFn: (id: string) => http.put('/notifications/' + id + '/seen', null, { headers: { 'X-FTTC-Action': 'edit' } }),
     onSettled: async (_, error, id) => {
-      const queryKey = ['notifications', profile];
+      const queryKey = ['notifications', profile, teacher];
       await queryClient.cancelQueries({ queryKey });
       assertCurrentSession();
       if (axios.isAxiosError(error) && [403, 404].includes(error.response?.status ?? 0)) {
@@ -62,6 +98,7 @@ export function Notifications({ profile }: { profile: string }) {
   });
   return <>
     <header className="section-heading"><h1>Уведомления</h1><RefreshButton refresh={() => refreshVisible(['notifications', profile])} /></header>
+    {teacher && <ReminderPreference profile={profile} />}
     {mark.isError && <Alert type="error" title={errorMessage(mark.error)} />}
     {inbox.isError ? <ReadError error={inbox.error} retry={() => inbox.refetch()} />
       : inbox.isPending ? <p role="status">Загружаем уведомления…</p>
@@ -69,7 +106,9 @@ export function Notifications({ profile }: { profile: string }) {
       : <ul className="cards">{inbox.data.map(n => <li className="panel notice" key={n.id} data-unread={!n.seen}>
         <div>
           <div className="tags">{!n.seen && <Tag color="blue">Новое</Tag>}
-            <time className="meta-label">{new Date(n.created_at).toLocaleString('ru-RU')}</time></div>
+            <time className="meta-label">{n.kind === 'event_reminder'
+              ? new Date(n.created_at).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow', dateStyle: 'short', timeStyle: 'short' }) + ' МСК'
+              : new Date(n.created_at).toLocaleString('ru-RU')}</time></div>
           <h2>{labels[n.kind] ?? 'Изменение в проекте'}</h2>
           <Link to={'/notifications/' + n.id}>{n.title}</Link>
         </div>

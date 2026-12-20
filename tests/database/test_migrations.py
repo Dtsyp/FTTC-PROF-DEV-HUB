@@ -124,6 +124,9 @@ class MigrationTest(unittest.TestCase):
             conn.execute(text("""
                 INSERT INTO hub.catalog_logistics VALUES (:card, 1, 'SYN-54', 'Онлайн')
             """), {"card": card})
+            conn.execute(text("""
+                INSERT INTO hub.reminder_settings VALUES (:profile, false, now())
+            """), {"profile": profile})
             event = conn.scalar(text("""
                 INSERT INTO hub.notification_events (recipient_id, kind, object_id, version)
                 VALUES (:profile, 'catalog_both', :card, 1) RETURNING id
@@ -141,6 +144,7 @@ class MigrationTest(unittest.TestCase):
         with app.connect() as conn:
             self.assertFalse(conn.scalar(text("""
                 SELECT has_schema_privilege('saved_inbox_0021', 'USAGE')
+                    OR has_schema_privilege('saved_reminders_0022', 'USAGE')
                     OR has_table_privilege('hub.catalog_decisions_saved_0019', 'SELECT')
                     OR has_table_privilege('hub.catalog_saved_0013', 'SELECT')
                     OR has_table_privilege('hub.registration_deadlines_saved_0014', 'SELECT')
@@ -150,6 +154,9 @@ class MigrationTest(unittest.TestCase):
             """)))
         alembic("upgrade", "head")
         with migrator.begin() as conn:
+            self.assertFalse(conn.execute(text(
+                "SELECT enabled FROM hub.reminder_settings WHERE owner_id = :id"
+            ), {"id": profile}).scalar_one())
             self.assertEqual(conn.execute(text("""
                 SELECT card_id, version, edited_by, state, tracks FROM hub.catalog_revisions
             """)).one(), (card, 1, profile, 'unknown', ['learning']))
@@ -179,6 +186,8 @@ class MigrationTest(unittest.TestCase):
             "DELETE FROM hub.catalog_revisions",
             "ALTER TABLE hub.migration_probe ADD COLUMN forbidden integer",
             "DELETE FROM public.alembic_version",
+            "UPDATE hub.reminder_gate SET server_start = now()",
+            "DELETE FROM hub.reminder_gate",
             "UPDATE hub.profiles SET active = false",
             "DELETE FROM hub.profiles",
             "INSERT INTO hub.profiles DEFAULT VALUES",
