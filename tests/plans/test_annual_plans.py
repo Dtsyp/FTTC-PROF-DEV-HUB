@@ -236,7 +236,9 @@ class AnnualPlanTest(unittest.TestCase):
         page = self.browser.new_page(base_url=BASE, storage_state=teacher.storage_state())
         self.addCleanup(page.close)
         a, b, c, foreign = [path.split("/")[-1] for path in (old, current, latest, other)]
-        page.goto("/plans?plan=" + b)
+        with page.expect_response(BASE + current + "/annual") as annual:
+            page.goto("/plans?plan=" + b)
+        self.assertEqual(annual.value.status, 200)
         link = page.get_by_role("link", name="Сравнить годы")
         expect(link).to_be_visible()
         requests = []
@@ -259,7 +261,10 @@ class AnnualPlanTest(unittest.TestCase):
         page.goto(direct)
         expect(goals).to_have_text(["SYN-OLD", "SYN-NEXT"])
         page.get_by_role("button", name="Дополнительный трек 1, В плане").click()
-        page.get_by_role("link", name=ACTIVITY["title"]).click()
+        # Finish the valid plan's separate task request before tracking invalid URLs.
+        with page.expect_response(BASE + old + "/annual") as annual:
+            page.get_by_role("link", name=ACTIVITY["title"]).click()
+        self.assertEqual(annual.value.status, 200)
         expect(page.locator("tr[data-current]")).to_contain_text(ACTIVITY["title"])
         for origin, left, right in ((b, b, b), (b, foreign, c), (foreign, a, b), (b, PLAN, c),
                                     (b, a, ""), (b, a, "00000000-0000-4000-8000-000000000071"),
@@ -501,7 +506,11 @@ class AnnualPlanTest(unittest.TestCase):
         self.addCleanup(page.close)
         page.goto("/?plan=" + path.split("/")[-1])
         expect(page.locator("#plan-heading")).to_have_text(f"ИПР · {self.year}/{self.year + 1}")
-        expect(page.locator("#plans button")).to_have_count(0)
+        expect(page.locator("#plans button")).to_have_text(["Посмотреть задачи"])
+        page.get_by_role("button", name="Посмотреть задачи").click()
+        expect(page.locator(".annual-form")).to_be_visible()
+        expect(page.locator(".annual-form select")).to_be_disabled()
+        expect(page.locator(".annual-form input, .annual-form textarea, .annual-form button")).to_have_count(0)
         self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
         fixture("transfer")
         page.reload()
