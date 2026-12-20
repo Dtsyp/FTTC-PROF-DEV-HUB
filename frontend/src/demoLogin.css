@@ -1,0 +1,45 @@
+:root {
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+  color: #172039;
+  background: #eef1f6;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.login { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-height: 100vh; min-height: 100svh; }
+.identity {
+  background: #192f82; color: white; display: flex; flex-direction: column;
+  position: relative; isolation: isolate; overflow: hidden; padding: clamp(32px, 5vw, 88px);
+}
+.brand { display: flex; align-items: center; gap: 13px; font-size: 15px; font-weight: 700; letter-spacing: .045em; }
+.brand b { display: grid; place-items: center; background: #dce7ff; color: #192f82; width: 42px; height: 42px; border-radius: 11px; letter-spacing: -.08em; font-size: 20px; }
+.introduction { margin: auto 0; padding: 90px 0 140px; position: relative; z-index: 1; }
+.institution { margin: 0 0 20px; font-size: 15px; color: #d4e2ff; }
+h1, h2 { margin: 0; font-weight: 650; letter-spacing: -.045em; }
+h1 { font-size: clamp(34px, 4.25vw, 74px); line-height: 1.05; overflow-wrap: break-word; }
+.description { max-width: 32em; color: #e2e9ff; margin: 25px 0 0; font-size: clamp(16px, 1.4vw, 21px); line-height: 1.55; }
+.sheets { position: absolute; inset: 0; overflow: hidden; z-index: -1; }
+.sheets i { position: absolute; left: 36%; bottom: -28%; width: 70%; height: 48%; transform: rotate(-26deg); border-radius: 12px; background: #264095; }
+.sheets i:nth-child(2) { left: 51%; bottom: -24%; background: #304ba2; }
+.sheets i:nth-child(3) { left: 68%; bottom: -21%; background: #3d58ae; }
+.entry { background: #fff; display: grid; align-items: center; justify-items: center; padding: 64px clamp(28px, 5vw, 88px); }
+.entry-inner { width: 100%; max-width: 422px; }
+h2 { font-size: clamp(30px, 3vw, 44px); line-height: 1.12; }
+.intro, .demo-note { color: #556078; line-height: 1.55; }
+.intro { font-size: 16px; margin: 12px 0 30px; }
+.entry .ant-form-item-label > label { font-weight: 600; font-size: 15px; }
+.login-error { margin-bottom: 20px; }
+.demo-note { font-size: 14px; margin: 32px 0 0; padding-top: 20px; border-top: 1px solid #e1e5ee; }
+@media (max-width: 760px) {
+  .login { grid-template-columns: 1fr; align-content: start; background: white; }
+  .identity { padding: 22px max(24px, calc((100vw - 422px) / 2)); }
+  .brand { font-size: 13px; }
+  .brand b { width: 33px; height: 33px; font-size: 17px; }
+  .introduction { margin: 0; padding: 22px 0 0; }
+  .institution { font-size: 13px; margin-bottom: 8px; }
+  h1 { max-width: 18em; font-size: clamp(25px, 6vw, 34px); }
+  .description { display: none; }
+  .entry { padding: 32px 24px; }
+  .intro { margin-bottom: 23px; }
+  .sheets { opacity: .55; }
+}
