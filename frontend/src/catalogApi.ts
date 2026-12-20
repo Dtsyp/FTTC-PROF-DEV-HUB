@@ -149,6 +149,7 @@ async function refreshCards(update: Update, id: string, broadcast = true, versio
   }
   // Never unmount an unrelated edit or planning form in another tab.
   function affected({ queryKey: [resource, view, target], state }: Query) {
+    if (resource === 'notifications' || resource === 'notice-destination') return update === 'publication' || update === 'withdrawn';
     if (resource === 'catalogs') return view === 'list' || (view === 'card' && target === id);
     if (update === 'favorites' || update === 'draft' || resource !== 'participations') return false;
     if (view === 'detail') return !state.data || (state.data as Participation).card_id === id;

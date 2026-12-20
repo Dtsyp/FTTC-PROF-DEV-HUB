@@ -103,6 +103,7 @@ def create_app(*, local_login: bool = False) -> FastAPI:
     @api.get("/catalogs/review", include_in_schema=False)
     @api.get("/catalogs/{object_id:uuid}", include_in_schema=False)
     @api.get("/colleagues", include_in_schema=False)
+    @api.get("/notifications/{object_id:uuid}", include_in_schema=False)
     @api.get("/notifications", include_in_schema=False)
     @api.get("/projects", include_in_schema=False)
     @api.get("/projects/new", include_in_schema=False)

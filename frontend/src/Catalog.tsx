@@ -150,6 +150,8 @@ export function CatalogDetail({ id, teacher }: { id: string; teacher: boolean })
         <section className="panel detail-section"><h2>{external ? 'О мероприятии' : 'Когда и как'}</h2>
           <dl>
             <dt>Дата или период</dt><dd><Period card={card} /></dd>
+            {card.venue && <><dt>Площадка</dt><dd>{card.venue}</dd></>}
+            {card.event_format && <><dt>Формат</dt><dd>{card.event_format}</dd></>}
             {card.registration_until && <><dt>Регистрация по (МСК)</dt>
               <dd><Period card={{ starts_on: card.registration_until, ends_on: null }} /></dd></>}
             <dt>Тип возможности</dt><dd>{card.card_type ?? unspecified}</dd>

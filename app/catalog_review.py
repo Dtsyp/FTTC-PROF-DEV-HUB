@@ -5,6 +5,7 @@ from uuid import UUID
 from fastapi import HTTPException
 from pydantic import BaseModel, HttpUrl, ValidationError
 
+from .notification_events import enqueue
 from .reference_data import lock_choices
 from .scope import SessionQuery
 
@@ -39,11 +40,12 @@ DEADLINE_JOIN = """
         ON deadline.card_id = item.id AND deadline.version = item.version
 """
 REVISION_JOIN = LABEL_JOIN + DEADLINE_JOIN + """
+    LEFT JOIN hub.catalog_logistics loc ON loc.card_id = item.id AND loc.version = item.version
     LEFT JOIN hub.profiles author ON {permission} AND author.id = rev.edited_by
 """
 REVISION_COLUMNS = """
     CASE WHEN item.published THEN 'published' ELSE coalesce(rev.state, 'unknown') END AS state,
-    deadline.registration_until, author.display_name AS edited_by, rev.card_type, coalesce(rev.tracks, '{}') AS tracks
+    loc.venue, loc.event_format, deadline.registration_until, author.display_name AS edited_by, rev.card_type, coalesce(rev.tracks, '{}') AS tracks
 """
 
 
@@ -117,7 +119,7 @@ def lock_card(query: SessionQuery, card_id: UUID, version: int) -> dict:
 
 
 def record(query: SessionQuery, card_id: UUID, action: str, fields: dict) -> None:
-    query.one(f"""
+    revision = query.one(f"""
         INSERT INTO hub.catalog_revisions (
             card_id, version, action, actor_id, edited_by, state, title,
             catalog_kind, starts_on, ends_on, source_url, card_type, tracks
@@ -132,7 +134,7 @@ def record(query: SessionQuery, card_id: UUID, action: str, fields: dict) -> Non
                :card_type, :tracks
         FROM {EDITOR} CROSS JOIN hub.catalog_cards item
         LEFT JOIN hub.catalog_revisions prev ON prev.card_id = item.id AND prev.version = item.version - 1
-        WHERE item.id = :id RETURNING card_id AS id
+        WHERE item.id = :id RETURNING card_id AS id, version, state
     """, id=card_id, action=action, card_type=fields["card_type"], tracks=fields["tracks"])
     if fields.get("registration_until"):
         query.one(f"""
@@ -140,3 +142,32 @@ def record(query: SessionQuery, card_id: UUID, action: str, fields: dict) -> Non
             SELECT item.id, item.version, :until FROM {EDITOR} CROSS JOIN hub.catalog_cards item
             WHERE item.id = :id RETURNING card_id AS id
         """, id=card_id, until=fields["registration_until"])
+    if fields["venue"] or fields["event_format"]:
+        query.one("""
+            INSERT INTO hub.catalog_logistics (card_id, version, venue, event_format)
+            SELECT :card, :version, :venue, :format FROM actor RETURNING card_id AS id
+        """, card=card_id, version=revision["version"], venue=fields["venue"], format=fields["event_format"])
+    if revision["state"] == "published":
+        notify_change(query, card_id, revision["version"], fields)
+
+
+def notify_change(query: SessionQuery, card_id: UUID, version: int, fields: dict):
+    # Under lock_card, compare publications, skipping any intermediate drafts.
+    # Pre-revision cards have neither field. A first publication has no earlier plans.
+    prior = query.rows("""
+        SELECT r.card_id AS id, l.venue, l.event_format
+        FROM hub.catalog_revisions r LEFT JOIN hub.catalog_logistics l USING (card_id, version)
+        WHERE r.card_id = :card AND r.version < :version AND r.state = 'published'
+        ORDER BY r.version DESC LIMIT 1
+    """, card=card_id, version=version)
+    previous = prior[0] if prior else {}
+    changed = [key for key in ("venue", "event_format") if previous.get(key) != fields[key]]
+    if not changed:
+        return
+    recipients = query.rows("""
+        SELECT p.owner_id AS id FROM hub.participation_state p
+        JOIN hub.profiles u ON u.id = p.owner_id AND u.active AND 'teacher' = ANY(u.roles)
+        WHERE p.card_id = :card AND p.active AND p.planned_card_version < :version
+    """, card=card_id, version=version)
+    kind = "catalog_" + (changed[0] if len(changed) == 1 else "both")
+    enqueue(query.connection, kind, card_id, version, [r["id"] for r in recipients])

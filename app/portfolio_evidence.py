@@ -10,6 +10,7 @@ from sqlalchemy import Engine, text
 from .auth import EDIT_HEADER, edit_action
 from .catalogs import CatalogKind
 from .evidence import lock_owner, result_for
+from .notification_events import enqueue
 from .participations import OWN
 from .plans import Input
 from .scope import session_query
@@ -115,6 +116,7 @@ def decide(query, basis_id, body):
         WHERE g.basis_id=:id AND g.version=:version AND g.reviewer=actor.id AND actor.id<>:owner
         RETURNING basis_id AS id
     """, **params, accepted=body.accepted, result=result, owner=owner)
+    enqueue(query.connection, "participation", basis_id, body.version, [owner])
 
 
 def portfolio(query):

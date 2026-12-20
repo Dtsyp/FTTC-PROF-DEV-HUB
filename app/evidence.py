@@ -6,6 +6,7 @@ from pydantic import Field, field_validator
 from sqlalchemy import Connection, text
 
 from .catalogs import CatalogKind
+from .notification_events import enqueue
 from .plans import Input
 
 
@@ -120,6 +121,8 @@ def consume(conn, event, params):
             INSERT INTO evidence.outbox (event_type,basis_id,version,correlation_id)
             VALUES (:topic,:basis_id,:version,:delivery_id)
         """), dict(params, topic="participation." + event.action))
+    if state in ("confirmed", "refused", "revoked"):
+        enqueue(conn, "participation", event.basis_id, event.version, [event.owner_id])
     return state
 
 

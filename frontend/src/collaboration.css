@@ -27,3 +27,10 @@
   .skill-map > div { grid-template-columns: 1fr minmax(0, 28%) 1.4rem; }
   .ant-popconfirm .ant-popover-inner { max-width: calc(100vw - 24px); }
 }
+.mobile-inbox { display: none; }
+@media (max-width: 1000px) {
+  .mobile-inbox { display: flex; align-items: center; gap: 6px; margin-left: auto; padding: 8px; }
+}
+.notice a { overflow-wrap: anywhere; }
+.notice[data-unread="true"] { border-left: 4px solid var(--accent); }
+.evidence-source[data-selected="true"] { background: #eaf0ff; outline: 4px solid #eaf0ff; border-radius: 6px; }
