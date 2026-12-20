@@ -126,14 +126,15 @@ PERSONAL = f"""
                'ends_on', c.ends_on, 'source_url', c.source_url) END AS current_card,
            ARRAY(SELECT to_jsonb(h) || jsonb_build_object('start_year', y.start_year, 'track_name', tr.name)
                  FROM hub.planning_history h
-                 JOIN hub.plans y ON y.id = h.plan_id JOIN hub.tracks tr ON tr.code = h.track
+                 JOIN hub.plans y ON y.id = h.plan_id JOIN taxonomy.plan_labels tr
+                   ON tr.plan_id = h.plan_id AND tr.category = 'track' AND tr.code = h.track
                  WHERE h.participation_id = p.id ORDER BY h.version) AS planning_history,
            ARRAY(SELECT jsonb_build_object('version', m.version, 'marked', m.marked, 'changed_at', m.changed_at)
                  FROM hub.participation_marks m WHERE m.participation_id = p.id ORDER BY m.version) AS history
     FROM hub.participation_state p
     LEFT JOIN hub.catalog_cards c ON c.id = p.card_id AND c.published
     JOIN hub.plans plan ON plan.id = p.plan_id
-    JOIN hub.tracks t ON t.code = p.track
+    JOIN taxonomy.plan_labels t ON t.plan_id = p.plan_id AND t.category = 'track' AND t.code = p.track
     CROSS JOIN actor WHERE {OWN}
 """
 
@@ -223,7 +224,8 @@ def change_plan(query: SessionQuery, record_id: UUID, body: PlanVersion):
         choice.update(body.model_dump(exclude={"planning_version", "recommendation_id"}))
     elif isinstance(body, PlanningEdit):
         action = "edit"
-        require_activity_track(query, current["plan_id"], body.track)
+        if current["track"] != body.track:
+            require_activity_track(query, current["plan_id"], body.track)
         if current["track"] == body.track and current["due_date"] == body.due_date:
             return current
         choice.update(track=body.track, due_date=body.due_date)
@@ -250,9 +252,10 @@ def participation_router(engine: Engine | None) -> APIRouter:
             return query.rows("""
                 SELECT plan.id, plan.start_year,
                        ARRAY(SELECT jsonb_build_object('code', t.code, 'name', t.name)
-                             FROM hub.tracks t WHERE t.code = 'learning' OR EXISTS (
+                             FROM taxonomy.plan_labels t WHERE t.plan_id = plan.id AND t.category = 'track'
+                               AND t.active AND (t.code = 'learning' OR EXISTS (
                                  SELECT FROM hub.plan_tracks pt WHERE pt.plan_id = plan.id AND pt.code = t.code
-                             ) ORDER BY (t.code = 'learning') DESC, t.name) AS tracks
+                             )) ORDER BY (t.code = 'learning') DESC, t.name) AS tracks
                 FROM hub.plans plan CROSS JOIN actor
                 WHERE plan.owner_id = actor.id AND 'teacher' = ANY(actor.roles)
                   AND plan.start_year IS NOT NULL AND EXISTS (SELECT FROM hub.plan_tracks WHERE plan_id = plan.id)

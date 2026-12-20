@@ -10,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 
 from .auth import EDIT_HEADER, edit_action
 from .project_applications import application_router
+from .reference_data import lock_choices
 from .scope import SessionQuery, session_query
 
 
@@ -101,11 +102,14 @@ def detail(query: SessionQuery, object_id: UUID):
 def save_spec(query: SessionQuery, object_id: UUID, spec: ProjectSpec | None):
     if spec is None:
         return
+    lock_choices(query)
     saved = query.rows("""
         INSERT INTO hub.project_specs (project_id, goal, roles, deadline, track)
         SELECT p.id, :goal, :roles, :deadline, :track FROM hub.projects p CROSS JOIN actor
         WHERE p.id = :id AND p.author_id = actor.id
-          AND (CAST(:track AS text) IS NULL OR EXISTS (SELECT FROM hub.tracks WHERE code = :track))
+          AND (CAST(:track AS text) IS NULL OR EXISTS (
+              SELECT FROM taxonomy.latest WHERE category = 'track' AND code = :track AND active
+          ) OR EXISTS (SELECT FROM hub.project_specs WHERE project_id = p.id AND track = :track))
         ON CONFLICT (project_id) DO UPDATE SET goal = excluded.goal, roles = excluded.roles,
             deadline = excluded.deadline, track = excluded.track RETURNING project_id AS id
     """, id=object_id, **spec.model_dump())
@@ -169,7 +173,7 @@ def project_router(engine: Engine | None) -> APIRouter:
     @router.get("/tracks")
     def tracks(request: Request) -> dict[str, str]:
         with session_query(engine, request) as query:
-            return {r["id"]: r["name"] for r in query.rows("SELECT code AS id, name FROM hub.tracks")}
+            return {r["id"]: r["name"] for r in query.rows("SELECT code AS id, name FROM taxonomy.latest WHERE category = 'track' AND active")}
 
     @router.get("/{object_id}", response_model=Project, response_model_exclude_unset=True)
     def read_project(object_id: UUID, request: Request):

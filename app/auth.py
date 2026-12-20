@@ -29,6 +29,7 @@ class Profile(BaseModel):
     id: UUID
     display_name: str
     roles: list[str]
+    manages_references: bool = False
 
 
 def cookie_hash(request: Request) -> bytes | None:
@@ -67,7 +68,10 @@ def auth_router(engine: Engine | None) -> APIRouter:
         if engine is None or digest is None:
             raise HTTPException(401, "Требуется вход")
         with engine.connect() as conn:
-            row = conn.execute(text(SESSION_PROFILE), {"digest": digest}).mappings().one_or_none()
+            row = conn.execute(text(f"""
+                SELECT actor.*, EXISTS (SELECT FROM taxonomy.editors e WHERE e.profile_id = actor.id)
+                    AS manages_references FROM ({SESSION_PROFILE}) actor
+            """), {"digest": digest}).mappings().one_or_none()
         if row is None:
             raise HTTPException(401, "Требуется вход")
         return Profile(**row)

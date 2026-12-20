@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, HttpUrl, StringConstraints, f
 from sqlalchemy import Engine, text
 
 from .auth import EDIT_HEADER, edit_action
+from .reference_data import active_choices, lock_choices
 from .scope import SessionQuery, session_query
 
 KINDS = json.loads(Path(__file__).with_name("achievement_types.json").read_text(encoding="utf-8"))
@@ -94,16 +95,23 @@ class AchievementOptions(BaseModel):
 
 
 OWN = """
-    FROM hub.manual_achievements a JOIN hub.tracks t ON t.code = a.track CROSS JOIN actor
+    FROM hub.manual_achievements a
+    JOIN taxonomy.achievement_values tr ON (tr.owner_id,tr.id,tr.revision) = (a.owner_id,a.id,a.version)
+        AND tr.category = 'track'
+    JOIN taxonomy.versions t ON (t.category,t.code,t.version) = (tr.category,tr.code,tr.version)
+    JOIN taxonomy.achievement_values kr ON (kr.owner_id,kr.id,kr.revision) = (a.owner_id,a.id,a.version)
+        AND kr.category = 'kind'
+    JOIN taxonomy.versions k ON (k.category,k.code,k.version) = (kr.category,kr.code,kr.version)
+    CROSS JOIN actor
     WHERE a.owner_id = actor.id AND 'teacher' = ANY(actor.roles)
 """
-LATEST = "SELECT DISTINCT ON (a.id) a.*, t.name AS track_name " + OWN
+LATEST = "SELECT DISTINCT ON (a.id) a.*, t.name AS track_name, k.name AS kind_name " + OWN
 ORDER = " ORDER BY a.id, a.version DESC"
 CONFLICT = "Запись уже изменилась. Откройте сохранённую версию и сверьте правки."
 
 
 def present(row) -> Achievement:
-    return Achievement(**row, kind_name=KINDS[row["kind"]])
+    return Achievement(**row)
 
 
 def current(query: SessionQuery, object_id: UUID) -> Achievement:
@@ -113,8 +121,8 @@ def current(query: SessionQuery, object_id: UUID) -> Achievement:
 def save(query: SessionQuery, body: AchievementCreate, object_id: UUID | None = None) -> Achievement:
     actor = query.one("SELECT id FROM actor WHERE 'teacher' = ANY(roles) AND id = :profile",
                       profile=body.expected_profile)
-    if not query.connection.scalar(text("SELECT 1 FROM hub.tracks WHERE code = :code"), {"code": body.track}):
-        raise HTTPException(422, "Выберите действующий трек")
+    lock_choices(query)
+    previous = None
 
     version = 1
     if isinstance(body, AchievementEdit) and object_id is not None:
@@ -124,6 +132,18 @@ def save(query: SessionQuery, body: AchievementCreate, object_id: UUID | None = 
         if body.version > previous.version:
             raise HTTPException(409, CONFLICT)
         version = body.version + 1
+
+    # Replaying a receipt is not a new choice. The uniqueness check below still
+    # compares all fields, including object and version, before returning it.
+    if not query.connection.scalar(text("SELECT 1 FROM hub.tracks WHERE code = :code"), {"code": body.track}):
+        raise HTTPException(422, "Выберите действующий трек")
+    if not query.connection.scalar(text("""
+        SELECT 1 FROM hub.manual_achievements WHERE owner_id = :owner AND request_id = :request
+    """), {"owner": actor["id"], "request": body.request_id}):
+        if (not previous or body.track != previous.track) and body.track not in active_choices(query, "track"):
+            raise HTTPException(422, "Выберите действующий трек")
+        if (not previous or body.kind != previous.kind) and body.kind not in active_choices(query, "kind"):
+            raise HTTPException(422, "Выберите действующий тип достижения")
 
     fields = body.model_dump(include=set(AchievementFields.model_fields))
     fields["link"] = str(body.link) if body.link else None
@@ -156,10 +176,7 @@ def achievement_router(engine: Engine | None) -> APIRouter:
     def options(request: Request) -> AchievementOptions:
         with session_query(engine, request) as query:
             query.one("SELECT id FROM actor WHERE 'teacher' = ANY(roles)")
-            tracks = query.connection.execute(text("""
-                SELECT code, name FROM hub.tracks ORDER BY (code = 'learning') DESC, code
-            """))
-            return AchievementOptions(kinds=KINDS, tracks=dict(tracks.all()))
+            return AchievementOptions(kinds=active_choices(query, "kind"), tracks=active_choices(query, "track"))
 
     @router.get("")
     def portfolio(request: Request) -> list[Achievement]:

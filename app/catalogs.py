@@ -303,7 +303,7 @@ def catalog_router(engine: Engine | None) -> APIRouter:
             for key in ("card_type", "tracks", "registration_until"):
                 if key not in body.model_fields_set:
                     fields[key] = current[key]
-            check_labels(query, fields)
+            check_labels(query, fields, current["tracks"])
             if current["published"]:
                 require_ready(fields)
             write_card(query, f"""

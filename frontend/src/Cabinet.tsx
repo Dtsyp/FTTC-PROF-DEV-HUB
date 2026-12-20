@@ -4,7 +4,7 @@ import ruRU from 'antd/locale/ru_RU';
 import { QueryClientProvider, useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useParams, Route, Routes } from 'react-router';
 import { CalendarCheck, CalendarDays, ChevronRight, Compass, FileText, FolderKanban,
-  Bell, GraduationCap, House, LogOut, Menu, MessagesSquare, UsersRound, type LucideIcon } from 'lucide-react';
+  BookOpen, Bell, GraduationCap, House, LogOut, Menu, MessagesSquare, UsersRound, type LucideIcon } from 'lucide-react';
 import { changeSession, http, offline, queryClient, useProfile, type Profile } from './session';
 import { clearMeetingAttempt } from './meetingApi';
 import { OutcomeNotice, Outcomes } from './Outcomes';
@@ -22,6 +22,7 @@ import { CatalogDetail, CatalogList } from './Catalog';
 import { Recommendations, RecommendedCard } from './Recommendations';
 import { ReadError } from './ReadError';
 import { isComparison } from './planYears';
+import { References } from './References';
 import { Plans } from './Plans';
 import { PersonalHome, Team, initials } from './Overview';
 import '@fontsource-variable/manrope';
@@ -32,6 +33,7 @@ type Preview = { preview?: (role: 'teacher' | 'supervisor') => void };
 const accounts = [
   ['teacher-a', 'Войти как преподаватель'], ['supervisor-a', 'Войти как руководитель'],
   ['editor', 'Войти как редактор'], ['teacher-b', 'Войти под профилем преподавателя Б'],
+  ['admin', 'Войти как ответственный за справочники'],
   ['supervisor-b', 'Войти под профилем руководителя Б'],
 ];
 
@@ -72,6 +74,7 @@ function Content({ profile, section }: { profile: Profile; section: string }) {
     case 'meetings': if (supervisor) return id ? <MeetingDetail profile={profile.id} id={id} />
       : <MeetingWorkspace profile={profile.id} />; break;
     case 'calendar': if (teacher && !id) return <Calendar />; break;
+    case 'references': if (!offline && profile.manages_references && !id) return <References key={profile.id} profile={profile.id} />; break;
     case 'plans': if (teacher || supervisor) return <Plans profile={profile} />; break;
     case 'portfolio':
       if (teacher) return !id ? <Portfolio /> : id === 'new' ? <AchievementForm profile={profile.id} />
@@ -116,6 +119,7 @@ function Workspace({ profile, preview }: { profile: Profile } & Preview) {
   if (teacher && !offline) groups[0][1].push(['outcomes', 'Итоги встреч', MessagesSquare]);
   if (supervisor) groups.push(['Руководство', [['team', 'Мои сотрудники', UsersRound], ['meetings', 'Встречи 1-на-1', MessagesSquare]]]);
   groups.push(['Развитие', [['catalogs', 'Возможности', Compass], ['projects', 'Доска проектов', FolderKanban]]]);
+  if (!offline && profile.manages_references) groups[0][1].push(['references', 'Справочники', BookOpen]);
   const inbox = useInbox(profile.id);
   const unread = inbox.isError ? 0 : inbox.data?.filter(item => !item.seen).length;
   if (!offline && teacher) groups[groups.length - 1][1].push(['colleagues', 'Коллеги', UsersRound]);
@@ -124,7 +128,7 @@ function Workspace({ profile, preview }: { profile: Profile } & Preview) {
   const leave = () => logout.mutate(undefined, {
     onError: () => { setOpen(false); window.scrollTo(0, 0); },
   });
-  const roles = [teacher && 'Преподаватель', supervisor && 'Руководитель'].filter(Boolean).join(' · ');
+  const roles = [profile.manages_references && 'Справочники', teacher && 'Преподаватель', supervisor && 'Руководитель'].filter(Boolean).join(' · ');
   useEffect(() => {
     document.title = label + ' · Prof Dev Hub';
     setOpen(false);
@@ -180,7 +184,7 @@ function Workspace({ profile, preview }: { profile: Profile } & Preview) {
 function App({ preview }: Preview) {
   const profile = useProfile();
   const { pathname, search } = useLocation();
-  const protectedView = new URLSearchParams(search).has('draft') || pathname.startsWith('/recommendations/') || new URLSearchParams(search).has('recommendation')
+  const protectedView = pathname === '/references' || new URLSearchParams(search).has('draft') || pathname.startsWith('/recommendations/') || new URLSearchParams(search).has('recommendation')
     || pathname.startsWith('/meetings') || pathname.startsWith('/outcomes') || pathname === '/team'
     || ((pathname === '/plans' || pathname === '/') && isComparison(search))
     || (!!profile.data?.roles.includes('supervisor') && (new URLSearchParams(search).has('plan')

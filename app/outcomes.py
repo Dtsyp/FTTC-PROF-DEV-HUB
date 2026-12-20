@@ -12,6 +12,7 @@ from .auth import EDIT_HEADER, edit_action
 from .meetings import MeetingText
 from .plans import Input
 from .plan_delivery import TransferStatus, deliver
+from .reference_data import active_choices, lock_choices
 from .scope import SessionQuery, session_query
 
 Revision = Annotated[int, Field(strict=True, ge=0, le=2147483647)]
@@ -114,6 +115,7 @@ class OutcomeWorkspace(BaseModel):
     lines: list[DraftLine]
     release: Release | None
     tracks: dict[str, str]
+    archived_tracks: list[str]
     cards: dict[str, str]
     card_versions: dict[str, int]
 
@@ -261,7 +263,8 @@ def recipient_query(*, for_plan=False):
                 WHERE release_id = r.id AND line = pos AND field IS NOT NULL
             ) AS allowed
         ) line_data
-        LEFT JOIN hub.tracks t ON t.code = entry->>'track'
+        LEFT JOIN taxonomy.plan_labels t ON t.plan_id = m.plan_id AND t.category = 'track'
+            AND t.code = entry->>'track'
         LEFT JOIN hub.catalog_cards card ON card.id = (entry->>'card_id')::uuid AND card.published
             AND card.version = (r.card_versions ->> pos::text)::bigint
         WHERE NOT (pos = ANY(changes.hidden))
@@ -312,15 +315,11 @@ def author_state(query: SessionQuery, meeting: UUID, *, writing=False):
 
 def check_references(query: SessionQuery, lines: list[OutcomeLine]) -> dict[UUID, int]:
     cards = sorted({line.card_id for line in lines if line.card_id})
-    tracks = {line.track for line in lines if line.track}
     found = query.rows("""
         SELECT id, version FROM hub.catalog_cards WHERE id = ANY(:ids) AND published ORDER BY id FOR SHARE
     """, ids=cards) if cards else []
     if len(found) != len(cards):
         raise HTTPException(422, "Возможность недоступна. Проверьте ссылку.")
-    if tracks and len(query.rows("SELECT code AS id FROM hub.tracks WHERE code = ANY(:codes)",
-                                 codes=list(tracks))) != len(tracks):
-        raise HTTPException(422, "Выберите существующий трек")
     return {card["id"]: card["version"] for card in found}
 
 
@@ -369,10 +368,14 @@ def outcome_router(engine: Engine | None) -> APIRouter:
     def workspace(meeting: UUID, request: Request) -> OutcomeWorkspace:
         with session_query(engine, request) as query:
             version, lines, release = author_state(query, meeting)
-            tracks = query.rows("SELECT code AS id, name FROM hub.tracks")
+            tracks = query.rows("""
+                SELECT t.code AS id, t.name, t.active FROM taxonomy.plan_labels t
+                JOIN hub.meetings m ON m.plan_id = t.plan_id WHERE m.id = :id AND t.category = 'track'
+            """, id=meeting)
             cards = query.rows("SELECT id, title, version FROM hub.catalog_cards WHERE published")
             return OutcomeWorkspace(version=version, lines=lines, release=release,
                                     tracks={t["id"]: t["name"] for t in tracks},
+                                    archived_tracks=[t["id"] for t in tracks if not t["active"]],
                                     cards={str(c["id"]): c["title"] for c in cards},
                                     card_versions={str(c["id"]): c["version"] for c in cards})
 
@@ -392,6 +395,12 @@ def outcome_router(engine: Engine | None) -> APIRouter:
             keys = [line.line_id or uuid4() for line in body.lines]
             if len(set(keys)) != len(keys) or any(line.line_id and line.line_id not in available for line in body.lines):
                 raise HTTPException(422, "Строка не относится к текущей редакции")
+            prior = {UUID(line["line_id"]): line.get("track") for line in previous}
+            lock_choices(query)
+            choices = active_choices(query, "track")
+            if any(line.track and line.track != prior.get(line.line_id) and line.track not in choices
+                   for line in body.lines):
+                raise HTTPException(422, "Выберите действующий трек")
             check_references(query, body.lines)
             query.one("""
                 INSERT INTO hub.outcome_drafts (meeting_id, version, lines)

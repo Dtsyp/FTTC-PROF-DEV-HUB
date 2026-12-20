@@ -22,10 +22,10 @@ export function newPlan(owner: Person, start_year: number, goal = '', activities
     id: nextId(), owner_id: owner.id, owner_name: owner.display_name, start_year, goal, activities,
     editable: owner.id === teacher.id,
     tracks: [
-      { code: 'learning', name: 'Learning', selected: true },
-      { code: 'extra_1', name: 'Методика', selected: !!goal },
-      { code: 'extra_2', name: 'Исследования', selected: false },
-      { code: 'extra_3', name: 'Наставничество', selected: false },
+      { code: 'learning', name: 'Learning', active: true, selected: true },
+      { code: 'extra_1', name: 'Методика', active: true, selected: !!goal },
+      { code: 'extra_2', name: 'Исследования', active: true, selected: false },
+      { code: 'extra_3', name: 'Наставничество', active: true, selected: false },
     ],
   };
 }

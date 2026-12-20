@@ -25,6 +25,15 @@ def seed_profiles(connection):
             ON CONFLICT (provider, subject) DO NOTHING
         """), {"subject": subject, "name": name, "roles": roles})
 
+    # The fixture is also used when preparing data before upgrading to 0018.
+    if connection.scalar(text("SELECT to_regclass('taxonomy.editors') IS NULL")):
+        return
+    connection.execute(text("""
+        INSERT INTO taxonomy.editors (profile_id)
+        SELECT id FROM hub.profiles WHERE provider = 'local-synthetic' AND subject = 'admin'
+        ON CONFLICT DO NOTHING
+    """))
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Подготовка синтетических пользователей")

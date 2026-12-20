@@ -8,22 +8,27 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstra
 from sqlalchemy import Engine, text
 
 from .auth import EDIT_HEADER, require_local_action
+from .reference_data import active_choices, lock_choices
 from .scope import SUPERVISED, SessionQuery, session_query
 
 OWN = "(item.owner_id = actor.id AND 'teacher' = ANY(actor.roles))"
 VISIBLE = f"({OWN} OR item.owner_id IN ({SUPERVISED}))"
 SUMMARY = f"""
     SELECT item.id, item.owner_id, owner.display_name AS owner_name,
-           item.start_year, item.goal, {OWN} AS editable
-    FROM hub.plans item JOIN hub.profiles owner ON owner.id = item.owner_id CROSS JOIN actor
+           item.start_year, item.goal, period.name AS period_name,
+           period.starts_on AS period_start, period.ends_on AS period_end, {OWN} AS editable
+    FROM hub.plans item JOIN hub.profiles owner ON owner.id = item.owner_id
+    LEFT JOIN taxonomy.plan_labels period ON period.plan_id = item.id AND period.category = 'year'
+    CROSS JOIN actor
     WHERE {VISIBLE}
 """
 DETAIL = f"""
     SELECT plan.*,
         (SELECT jsonb_agg(jsonb_build_object(
-            'code', t.code, 'name', t.name, 'selected', t.code = 'learning' OR pt.code IS NOT NULL
+            'code', t.code, 'name', t.name, 'active', t.active, 'selected', t.code = 'learning' OR pt.code IS NOT NULL
          ) ORDER BY (t.code = 'learning') DESC, t.code)
-         FROM hub.tracks t LEFT JOIN hub.plan_tracks pt ON pt.code = t.code AND pt.plan_id = plan.id
+         FROM taxonomy.plan_labels t LEFT JOIN hub.plan_tracks pt ON pt.code = t.code AND pt.plan_id = plan.id
+         WHERE t.plan_id = plan.id AND t.category = 'track' AND (t.active OR pt.code IS NOT NULL)
         ) AS tracks,
         COALESCE((SELECT jsonb_agg(to_jsonb(a) - 'plan_id' ORDER BY a.due_date, a.id)
                   FROM hub.annual_activities a WHERE a.plan_id = plan.id), '[]') AS activities
@@ -83,6 +88,7 @@ class PlanTrack(BaseModel):
     code: str
     name: str
     selected: bool
+    active: bool = True
 
 
 class AnnualPlan(BaseModel):
@@ -90,6 +96,9 @@ class AnnualPlan(BaseModel):
     owner_id: UUID
     owner_name: str
     start_year: int | None
+    period_name: str | None = None
+    period_start: date | None = None
+    period_end: date | None = None
     goal: str
     editable: bool
     tracks: list[PlanTrack]
@@ -130,6 +139,10 @@ def annual_only(plan):
 
 
 def require_activity_track(query: SessionQuery, plan_id: UUID, track: str):
+    lock_choices(query)
+    locked_plan(query, plan_id)
+    if track not in active_choices(query, "track"):
+        raise HTTPException(409, "Трек недоступен для новой активности")
     extras = selected_extras(query, plan_id)
     if not extras or track not in extras | {"learning"}:
         raise HTTPException(409, "Сохраните дополнительные треки и выберите трек из плана")
@@ -153,6 +166,13 @@ def plan_router(engine: Engine | None) -> APIRouter:
     def open_year(body: PlanCreate, request: Request, response: Response):
         require_local_action(request, "edit")
         with session_query(engine, request) as query:
+            lock_choices(query)
+            if query.rows("""
+                SELECT actor.id FROM actor JOIN taxonomy.latest v ON v.category = 'year' AND v.code = :year
+                WHERE NOT v.active AND 'teacher' = ANY(actor.roles)
+                AND NOT EXISTS (SELECT FROM hub.plans WHERE owner_id = actor.id AND start_year::text = :year)
+            """, year=str(body.start_year)):
+                raise HTTPException(409, "Этот учебный год в архиве. Выберите другой год")
             created = query.rows("""
                 INSERT INTO hub.plans (owner_id, start_year, goal)
                 SELECT actor.id, :year, '' FROM actor WHERE 'teacher' = ANY(actor.roles)
@@ -183,7 +203,9 @@ def plan_router(engine: Engine | None) -> APIRouter:
             annual_only(locked_plan(query, plan_id))
             conn = query.connection
             codes = set(body.extra_tracks)
-            available = set(conn.scalars(text("SELECT code FROM hub.tracks WHERE code <> 'learning'")))
+            lock_choices(query)
+            locked_plan(query, plan_id)
+            available = (active_choices(query, "track").keys() - {"learning"}) | selected_extras(query, plan_id)
             if not codes <= available or len(codes) != len(body.extra_tracks):
                 raise HTTPException(422, "Выберите дополнительные треки из справочника")
             params = {"id": plan_id, "codes": body.extra_tracks}

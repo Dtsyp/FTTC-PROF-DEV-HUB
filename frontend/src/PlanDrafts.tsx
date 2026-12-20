@@ -225,7 +225,7 @@ export function DraftPage({ profile, id }: { profile: string; id: string }) {
               onChange={e => edit({ title: e.target.value })} /></label>
             <label>Трек<select required value={activity.track} onChange={e => edit({ track: e.target.value })}>
               <option value="">Выберите трек</option>
-              {tracks.map(t => <option key={t.code} value={t.code}>{t.name}</option>)}
+              {tracks.filter(t => t.active !== false).map(t => <option key={t.code} value={t.code}>{t.name}</option>)}
             </select></label>
             <label>Вид активности<select value={activity.kind} onChange={e => edit({ kind: e.target.value as Activity['kind'] })}>
               <option value="training">Обучение</option><option value="event">Мероприятие</option>

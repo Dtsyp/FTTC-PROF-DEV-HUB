@@ -72,6 +72,10 @@ export function CardForm({ initialCard, onClose, onReload }: {
         </select></label>
         <fieldset><legend>Треки</legend>
           <div className="track-choices">
+            {card?.review?.tracks.filter(code => !(code in options.data!.tracks)).map(code => <label key={code}>
+              <input type="checkbox" name="tracks" value={code} defaultChecked />
+              {card.track_names[code] ?? code} · в архиве
+            </label>)}
             {Object.entries(options.data.tracks).map(([code, name]) => <label key={code}>
               <input type="checkbox" name="tracks" value={code} defaultChecked={card?.review?.tracks.includes(code)} />
               {name}

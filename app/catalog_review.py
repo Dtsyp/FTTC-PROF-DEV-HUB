@@ -5,6 +5,7 @@ from uuid import UUID
 from fastapi import HTTPException
 from pydantic import BaseModel, HttpUrl, ValidationError
 
+from .reference_data import lock_choices
 from .scope import SessionQuery
 
 EDITOR = "actor JOIN hub.catalog_editors editor ON editor.profile_id = actor.id"
@@ -76,21 +77,24 @@ def review(card: dict) -> Review:
                   tracks=card["tracks"], blockers=blockers(card), warnings=warnings)
 
 
-TRACK_NAMES = "(SELECT jsonb_object_agg(code, name) FROM hub.tracks)"
+TRACK_NAMES = "(SELECT jsonb_object_agg(code, name) FROM taxonomy.latest WHERE category = 'track')"
+ACTIVE_TRACK_NAMES = "(SELECT jsonb_object_agg(code, name) FROM taxonomy.latest WHERE category = 'track' AND active)"
 
 
 def options(query: SessionQuery) -> EditorOptions:
     row = query.one(f"""
-        SELECT actor.id, {TRACK_NAMES} AS tracks FROM {EDITOR}
+        SELECT actor.id, {ACTIVE_TRACK_NAMES} AS tracks FROM {EDITOR}
     """)
     return EditorOptions(types=CARD_TYPES, tracks=row["tracks"] or {})
 
 
-def check_labels(query: SessionQuery, card: dict) -> None:
+def check_labels(query: SessionQuery, card: dict, saved=()) -> None:
     if card["card_type"] is not None and card["card_type"] not in CARD_TYPES.get(card["catalog_kind"], ()):
         raise HTTPException(422, "Выберите тип из списка для этого каталога")
     tracks = card["tracks"]
-    if len(set(tracks)) != len(tracks) or (tracks and not set(tracks) <= options(query).tracks.keys()):
+    if tracks:
+        lock_choices(query)
+    if len(set(tracks)) != len(tracks) or (tracks and not set(tracks) - set(saved) <= options(query).tracks.keys()):
         raise HTTPException(422, "Выберите треки из справочника без повторов")
 
 

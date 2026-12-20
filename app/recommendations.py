@@ -83,10 +83,10 @@ def explanation(facts: dict, tracks: dict) -> str:
 INPUTS = f"""
     SELECT plan.id, plan.owner_id, plan.start_year, plan.goal,
         clock.today,
-        (SELECT jsonb_object_agg(t.code, t.name) FROM hub.tracks t
-         WHERE t.code = 'learning' OR EXISTS (
+        (SELECT jsonb_object_agg(t.code, t.name) FROM taxonomy.plan_labels t
+         WHERE t.plan_id = plan.id AND t.category = 'track' AND (t.code = 'learning' OR EXISTS (
              SELECT FROM hub.plan_tracks pt WHERE pt.plan_id = plan.id AND pt.code = t.code
-         )) AS tracks,
+         ))) AS tracks,
         run.evidence AS previous,
         ARRAY(SELECT to_jsonb(card) FROM (
             SELECT item.id, item.version, item.title, item.starts_on, item.ends_on,

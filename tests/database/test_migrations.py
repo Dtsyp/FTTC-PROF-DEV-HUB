@@ -7,6 +7,7 @@ from psycopg.errors import InsufficientPrivilege
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import ProgrammingError
 
+from app.achievements import KINDS
 from app.database import database_url
 
 
@@ -240,6 +241,40 @@ class MigrationTest(unittest.TestCase):
 
         self.check_participation_upgrade(migrator, app, profile, card)
         self.check_project_applications(migrator, app, profile)
+        self.check_reference_history(migrator, app, profile)
+
+    def check_reference_history(self, migrator, app, profile):
+        with migrator.begin() as conn:
+            self.assertEqual(dict(conn.execute(text("""
+                SELECT code, name FROM taxonomy.versions WHERE category = 'kind' AND version = 1
+            """)).all()), KINDS)
+            conn.execute(text("""
+                INSERT INTO taxonomy.versions(category,code,version,name,author)
+                VALUES ('track','learning',2,'SYN Learning',:actor)
+            """), {"actor": profile})
+            conn.execute(text("""
+                INSERT INTO hub.plans (owner_id, start_year, goal) VALUES (:actor, 2097, 'SYN')
+            """), {"actor": profile})
+        snapshot = text("""
+            SELECT p.id, p.start_year, t.version, t.name FROM hub.plans p
+            JOIN taxonomy.plan_labels t ON p.id = t.plan_id
+            WHERE t.category = 'track' AND t.code = 'learning' ORDER BY p.id
+        """)
+        with app.connect() as conn:
+            rows = conn.execute(snapshot).all()
+            self.assertTrue(any(r.start_year is None and r.name == "Learning" for r in rows))
+            self.assertTrue(any(r.start_year == 2097 and r.version == 2 and r.name == "SYN Learning" for r in rows))
+            self.assertFalse(conn.scalar(text("""
+                SELECT has_table_privilege('taxonomy.editors','INSERT')
+                    OR has_table_privilege('taxonomy.versions','UPDATE')
+                    OR has_table_privilege('taxonomy.versions','DELETE')
+            """)))
+        alembic("downgrade", "0017_project_applications")
+        with app.connect() as conn:
+            self.assertFalse(conn.scalar(text("SELECT has_schema_privilege('taxonomy_saved_0018','USAGE')")))
+        alembic("upgrade", "head")
+        with app.connect() as conn:
+            self.assertEqual(conn.execute(snapshot).all(), rows)
 
     def check_participation_upgrade(self, migrator, app, profile, card):
         alembic("downgrade", "0006_project_board")
