@@ -26,6 +26,7 @@ from .participations import participation_router
 from .portfolio_evidence import evidence_router
 from .reference_data import reference_router
 from .plans import plan_router
+from .annual_details import annual_router
 from .plan_drafts import draft_router
 from .projects import project_router
 from .colleagues import colleague_router
@@ -106,6 +107,7 @@ def create_app(*, local_login: bool = False, public_origin: str | None = None,
     api.include_router(achievement_router(engine))
     api.include_router(reference_router(engine))
     api.include_router(plan_router(engine))
+    api.include_router(annual_router(engine))
     api.include_router(draft_router(engine))
     api.include_router(meeting_router(engine))
     api.include_router(outcome_router(engine))

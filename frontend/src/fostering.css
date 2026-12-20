@@ -1,0 +1,20 @@
+.task-list { width: 100%; min-width: 0; margin-top: 1.25rem; overflow-wrap: anywhere; }
+.task-list h3, .task-list h4 { margin: 0; font-size: 1rem; }
+.task-list > p, .task-row small, .task-places { color: #52617c; font-size: .88rem; }
+.task-list > p { margin: .55rem 0 1rem; }
+.task-group { border: 1px solid #e2e8f3; border-radius: 12px; overflow: hidden; margin-top: .8rem; }
+.task-heading, .task-row, .task-actions, .task-places { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.task-heading, .task-row { justify-content: space-between; }
+.task-heading { padding: .9rem 1rem; background: #f4f7fe; }
+.task-row { border-top: 1px solid #e2e8f3; padding: .9rem 0; }
+.task-row > div:first-child { min-width: 0; flex: 1 1 190px; }
+.task-row small { display: block; margin-top: .3rem; }
+.task-group .task-row { padding-inline: 1rem; }
+.task-actions .ant-tag, .task-places .ant-tag { margin: 0; }
+.task-actions .ant-alert { flex-basis: 100%; }
+.task-row .task-places { margin-top: .3rem; }
+@media (max-width: 560px) {
+  .task-row { align-items: flex-start; flex-direction: column; gap: .9rem; }
+  .task-row > div:first-child { flex-basis: auto; }
+  .task-actions { gap: .5rem; }
+}

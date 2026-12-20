@@ -20,3 +20,10 @@
   .references .ant-tabs-tab { font-size: .8rem; }
   .ref-heading { align-items: flex-start; flex-direction: column; }
 }
+.ref-import { margin: 1rem 0; overflow-wrap: anywhere; }
+.ref-import summary { cursor: pointer; color: #2854bf; }
+.ref-import label { display: block; margin: 1rem 0; }
+.ref-import input { max-width: 100%; }
+
+.ref-heading > div { flex: 1 1 20rem; min-width: 0; }
+@media (max-width: 560px) { .ref-heading > div { flex: 0 1 auto; } }
