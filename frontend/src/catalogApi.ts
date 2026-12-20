@@ -125,6 +125,16 @@ window.addEventListener('pagehide', () => channel?.close());
 async function refreshCards(update: Update, id: string, broadcast = true, version?: number) {
   assertCurrentSession();
   if (broadcast) channel?.postMessage({ update, id, version });
+  // The editor can continue as soon as the card is current, independently
+  // of the inbox request. Withdrawals also invalidate a pending transition.
+  if (!offline && (update === 'publication' || update === 'withdrawn')) {
+    const inbox = { predicate: ({ queryKey: [resource] }: Query) =>
+      resource === 'notifications' || resource === 'notice-destination' };
+    await queryClient.cancelQueries(inbox);
+    assertCurrentSession();
+    if (update === 'withdrawn') void queryClient.resetQueries(inbox);
+    else void queryClient.invalidateQueries(inbox);
+  }
   if (update !== 'favorites') {
     if (update === 'denied') void queryClient.resetQueries({ queryKey: queueKey });
     else {
@@ -149,7 +159,6 @@ async function refreshCards(update: Update, id: string, broadcast = true, versio
   }
   // Never unmount an unrelated edit or planning form in another tab.
   function affected({ queryKey: [resource, view, target], state }: Query) {
-    if (resource === 'notifications' || resource === 'notice-destination') return update === 'publication' || update === 'withdrawn';
     if (resource === 'catalogs') return view === 'list' || (view === 'card' && target === id);
     if (update === 'favorites' || update === 'draft' || resource !== 'participations') return false;
     if (view === 'detail') return !state.data || (state.data as Participation).card_id === id;

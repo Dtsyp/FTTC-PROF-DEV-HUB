@@ -138,7 +138,7 @@ export function CatalogDetail({ id, teacher }: { id: string; teacher: boolean })
             <Button onClick={() => setEditing(true)} disabled={publication.isPending || !card.review}>Редактировать</Button>
             <Button aria-label={card.published ? 'Снять с публикации' : 'Опубликовать'}
               type={card.published ? 'default' : 'primary'} loading={publication.isPending}
-              disabled={!card.review || (!card.published && card.review.blockers.length > 0)}
+              disabled={publication.isPending || !card.review || (!card.published && card.review.blockers.length > 0)}
               onClick={() => publication.mutate({ action: 'publish', id, version: card.version, publication: { published: !card.published } })}>
               {card.published ? 'Снять с публикации' : 'Опубликовать'}
             </Button>
