@@ -14,6 +14,7 @@ import { ReadError } from './ReadError';
 import { type AnnualPlan, type PlanSummary, usePlan, usePlanChange, usePlans } from './planApi';
 import { DraftLinks, DraftPage } from './PlanDrafts';
 import { errorMessage, offline, readVisible, type Profile } from './session';
+import { AnnualSection } from './AnnualSection';
 import './plans.css';
 
 const kinds = { training: 'Обучение', event: 'Мероприятие', project: 'Работа над проектом' };
@@ -98,9 +99,9 @@ function PlanEditor({ editor, plan, years, close, opened }: {
           : <p>Учебный год выбираете вы. Даты мероприятий на него не влияют. Предыдущие планы останутся доступны в архиве.</p>}
       </>}
       {action === 'tracks' && <>
-        <p>{plan?.tracks.find(t => t.code === 'learning')?.name} обязателен. Выберите хотя бы один дополнительный трек.</p>
+        <p>{plan?.tracks.find(t => t.code === 'learning')?.name} обязателен. Выберите от одного до трёх дополнительных треков.</p>
         <div id="track-options">{plan?.tracks.map(track => <label key={track.code}>
-          <input type="checkbox" value={track.code} disabled={track.code === 'learning'}
+          <input type="checkbox" value={track.code} disabled={track.code === 'learning' || (tracks.length >= 3 && !tracks.includes(track.code))}
             checked={track.code === 'learning' || tracks.includes(track.code)}
             onChange={event => setTracks(event.target.checked ? [...tracks, track.code] : tracks.filter(t => t !== track.code))} />
           {track.name}{track.active === false && ' · в архиве'}
@@ -205,6 +206,7 @@ function PlanDetail({ plan, edit }: { plan: AnnualPlan; edit: (editor: Editor) =
       {annual && <TrackSummary plan={plan} />}
       {plan.editable && annual && !ready && <p className="hint">Выберите дополнительный трек, чтобы указать цель и добавить активности.</p>}
     </section>
+    {annual && !offline && <AnnualSection key={plan.id} plan={plan} />}
     <section className="panel">
       <div className="section-heading">
         <h2>План и факт</h2>

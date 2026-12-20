@@ -193,6 +193,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/references/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Load Entries */
+        post: operations["load_entries_api_references_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/references/years": {
         parameters: {
             query?: never;
@@ -342,6 +359,58 @@ export interface paths {
         get?: never;
         /** Edit Description */
         put: operations["edit_description_api_plans__plan_id__activities__activity_id__description_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plans/team/annual/{year}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Team */
+        get: operations["team_api_plans_team_annual__year__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plans/{plan_id}/annual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Fields */
+        get: operations["get_fields_api_plans__plan_id__annual_get"];
+        /** Change */
+        put: operations["change_api_plans__plan_id__annual_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plans/{plan_id}/fostering/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Allocate */
+        put: operations["allocate_api_plans__plan_id__fostering__code__put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1589,6 +1658,54 @@ export interface components {
             /** Choices */
             choices: components["schemas"]["Choice"][];
         };
+        /** AnnualChange */
+        AnnualChange: {
+            /** Expected Version */
+            expected_version: number;
+            data: components["schemas"]["AnnualFields"];
+        };
+        /** AnnualDetails */
+        AnnualDetails: {
+            /** Version */
+            version: number;
+            data: components["schemas"]["AnnualFields"];
+            /** Options */
+            options: components["schemas"]["ReferenceValue"][];
+            /** Applications */
+            applications: components["schemas"]["TaskApplication"][];
+        };
+        /** AnnualFields */
+        AnnualFields: {
+            /** Signed */
+            signed?: boolean | null;
+            /**
+             * January
+             * @default
+             */
+            january: string;
+            /**
+             * June
+             * @default
+             */
+            june: string;
+            /**
+             * Schedule
+             * @default
+             */
+            schedule: string;
+            /**
+             * Other
+             * @default
+             */
+            other: string;
+            /**
+             * Comment
+             * @default
+             */
+            comment: string;
+            /** Choices */
+            choices?: components["schemas"]["Pick"][];
+        };
         /** AnnualOption */
         AnnualOption: {
             /**
@@ -2242,6 +2359,37 @@ export interface components {
             /** Field */
             field?: ("responsible" | "due_date" | "status" | "track" | "reason" | "card_id") | null;
         };
+        /** ImportEntry */
+        ImportEntry: {
+            /** Year */
+            year?: number | null;
+            /**
+             * Section
+             * @default
+             */
+            section: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Capacity */
+            capacity?: number | null;
+            /**
+             * Staffing
+             * @default
+             */
+            staffing: string;
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "track" | "fostering" | "autumn" | "spring" | "conference";
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+        };
         /** InvitationInput */
         InvitationInput: {
             /**
@@ -2647,6 +2795,18 @@ export interface components {
             can_apply: boolean;
             current: components["schemas"]["Application"] | null;
         };
+        /** Pick */
+        Pick: {
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "fostering" | "autumn" | "spring" | "conference";
+            /** Code */
+            code: string;
+            /** Version */
+            version: number;
+        };
         /** PlanActivity */
         PlanActivity: {
             /**
@@ -2987,6 +3147,25 @@ export interface components {
         };
         /** ReferenceChange */
         ReferenceChange: {
+            /** Year */
+            year?: number | null;
+            /**
+             * Section
+             * @default
+             */
+            section: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Capacity */
+            capacity?: number | null;
+            /**
+             * Staffing
+             * @default
+             */
+            staffing: string;
             /** Expected Version */
             expected_version: number;
             /** Name */
@@ -3000,11 +3179,30 @@ export interface components {
         };
         /** ReferenceRevision */
         ReferenceRevision: {
+            /** Year */
+            year?: number | null;
+            /**
+             * Section
+             * @default
+             */
+            section: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Capacity */
+            capacity?: number | null;
+            /**
+             * Staffing
+             * @default
+             */
+            staffing: string;
             /**
              * Category
              * @enum {string}
              */
-            category: "track" | "kind" | "year";
+            category: "track" | "kind" | "year" | "fostering" | "autumn" | "spring" | "conference";
             /** Code */
             code: string;
             /** Name */
@@ -3032,11 +3230,30 @@ export interface components {
         };
         /** ReferenceValue */
         ReferenceValue: {
+            /** Year */
+            year?: number | null;
+            /**
+             * Section
+             * @default
+             */
+            section: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Capacity */
+            capacity?: number | null;
+            /**
+             * Staffing
+             * @default
+             */
+            staffing: string;
             /**
              * Category
              * @enum {string}
              */
-            category: "track" | "kind" | "year";
+            category: "track" | "kind" | "year" | "fostering" | "autumn" | "spring" | "conference";
             /** Code */
             code: string;
             /** Name */
@@ -3450,12 +3667,72 @@ export interface components {
             /** Key */
             key: string;
         };
+        /** TaskAction */
+        TaskAction: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "apply" | "withdraw" | "approve" | "decline" | "remove";
+            /** Expected Revision */
+            expected_revision: number;
+            /** Annual Version */
+            annual_version: number;
+            /** Task Version */
+            task_version: number;
+        };
+        /** TaskApplication */
+        TaskApplication: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Task Version */
+            task_version: number;
+            /** Annual Version */
+            annual_version: number;
+            /** Active */
+            active: boolean;
+            /** Capacity */
+            capacity: number | null;
+            /** Occupied */
+            occupied: number;
+            /** Revision */
+            revision: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "selected" | "pending" | "approved" | "declined" | "withdrawn" | "removed";
+        };
         /** Team */
         Team: {
             /** Pending */
             pending: components["schemas"]["Applicant"][];
             /** Members */
             members: components["schemas"]["Member"][];
+        };
+        /** TeamRow */
+        TeamRow: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Display Name */
+            display_name: string;
+            /** Plan Id */
+            plan_id: string | null;
+            /** Signed */
+            signed: boolean | null;
+            /** Tracks */
+            tracks: string[];
+            /** Choices */
+            choices: {
+                [key: string]: string;
+            }[];
+            /** Applications */
+            applications: components["schemas"]["TaskApplication"][];
         };
         /** TrackOption */
         TrackOption: {
@@ -3852,6 +4129,45 @@ export interface operations {
             };
         };
     };
+    load_entries_api_references_import_post: {
+        parameters: {
+            query?: {
+                retire_placeholders?: boolean;
+            };
+            header: {
+                "X-FTTC-Action": "edit";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportEntry"][];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: number;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     years_api_references_years_get: {
         parameters: {
             query?: never;
@@ -3877,7 +4193,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                category: "track" | "kind" | "year";
+                category: "track" | "kind" | "year" | "fostering" | "autumn" | "spring" | "conference";
             };
             cookie?: never;
         };
@@ -3910,7 +4226,7 @@ export interface operations {
                 "X-FTTC-Action": "edit";
             };
             path: {
-                category: "track" | "kind" | "year";
+                category: "track" | "kind" | "year" | "fostering" | "autumn" | "spring" | "conference";
                 code: string;
             };
             cookie?: never;
@@ -4219,6 +4535,139 @@ export interface operations {
             };
             /** @description Описание изменилось после открытия формы */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    team_api_plans_team_annual__year__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                year: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamRow"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_fields_api_plans__plan_id__annual_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnualDetails"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_api_plans__plan_id__annual_put: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-FTTC-Action": "edit";
+            };
+            path: {
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnnualChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    allocate_api_plans__plan_id__fostering__code__put: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-FTTC-Action": "edit";
+            };
+            path: {
+                plan_id: string;
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskAction"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };

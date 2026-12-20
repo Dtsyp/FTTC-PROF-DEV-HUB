@@ -54,3 +54,23 @@
 }
 .description-help span { white-space: nowrap; }
 .description-help .too-long { color: #ae2525; }
+
+.annual-section { display: flex; align-items: center; justify-content: space-between; gap: .8rem; flex-wrap: wrap; }
+.annual-section h2, .annual-section p { margin: 0; }
+.annual-section p, .annual-form small { color: #52617c; }
+.annual-section p { margin-top: .4rem; }
+.annual-form fieldset { border: 1px solid #dce3ee; border-radius: 12px; padding: .5rem 1rem; min-width: 0; }
+.annual-form legend { padding: 0 .4rem; font-weight: 650; }
+.plan-form.annual-form .annual-choice { display: flex; flex-direction: row; align-items: flex-start; gap: .65rem; padding: .65rem 0; }
+.plan-form.annual-form .annual-choice + .annual-choice { border-top: 1px solid #edf0f6; }
+.plan-form.annual-form input[type="checkbox"] { width: 1rem; height: 1rem; flex-shrink: 0; }
+.annual-form span { white-space: pre-wrap; overflow-wrap: anywhere; }
+.annual-form small { display: block; font-size: .875rem; font-weight: 400; }
+.annual-team { min-width: 0; margin-bottom: 1rem; }
+.annual-team .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.annual-scroll { overflow: auto; max-height: 65vh; }
+.annual-scroll table { border-collapse: collapse; min-width: 980px; width: 100%; }
+.annual-scroll td:nth-child(3) { min-width: 7rem; }
+.annual-scroll th, .annual-scroll td { text-align: left; vertical-align: top; padding: .75rem; border-bottom: 1px solid #edf0f6; overflow-wrap: anywhere; }
+.annual-scroll thead th { position: sticky; top: 0; background: #f5f8fe; overflow-wrap: normal; word-break: normal; }
+.annual-team > p { margin: 1rem 0; color: #52617c; }

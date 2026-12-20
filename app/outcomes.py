@@ -13,7 +13,7 @@ from .meetings import MeetingText
 from .notification_events import enqueue
 from .plans import Input
 from .plan_delivery import TransferStatus, deliver
-from .reference_data import active_choices, lock_choices
+from .reference_data import lock_choices
 from .scope import SessionQuery, session_query
 
 Revision = Annotated[int, Field(strict=True, ge=0, le=2147483647)]
@@ -360,6 +360,13 @@ def reply(query: SessionQuery, release: UUID, revision: int, message: str | None
     """, release=release, revision=revision, action="ack" if message is None else "feedback", message=message)
 
 
+def meeting_tracks(query: SessionQuery, meeting: UUID):
+    return query.rows("""
+        SELECT t.code AS id, t.name, t.active FROM taxonomy.plan_labels t
+        JOIN hub.meetings m ON m.plan_id = t.plan_id WHERE m.id = :id AND t.category = 'track'
+    """, id=meeting)
+
+
 def outcome_router(engine: Engine | None) -> APIRouter:
     router = APIRouter(prefix="/api")
     edit = dict(dependencies=[Depends(edit_action)], openapi_extra=EDIT_HEADER, status_code=204)
@@ -369,10 +376,7 @@ def outcome_router(engine: Engine | None) -> APIRouter:
     def workspace(meeting: UUID, request: Request) -> OutcomeWorkspace:
         with session_query(engine, request) as query:
             version, lines, release = author_state(query, meeting)
-            tracks = query.rows("""
-                SELECT t.code AS id, t.name, t.active FROM taxonomy.plan_labels t
-                JOIN hub.meetings m ON m.plan_id = t.plan_id WHERE m.id = :id AND t.category = 'track'
-            """, id=meeting)
+            tracks = meeting_tracks(query, meeting)
             cards = query.rows("SELECT id, title, version FROM hub.catalog_cards WHERE published")
             return OutcomeWorkspace(version=version, lines=lines, release=release,
                                     tracks={t["id"]: t["name"] for t in tracks},
@@ -398,7 +402,7 @@ def outcome_router(engine: Engine | None) -> APIRouter:
                 raise HTTPException(422, "Строка не относится к текущей редакции")
             prior = {UUID(line["line_id"]): line.get("track") for line in previous}
             lock_choices(query)
-            choices = active_choices(query, "track")
+            choices = {row["id"] for row in meeting_tracks(query, meeting) if row["active"]}
             if any(line.track and line.track != prior.get(line.line_id) and line.track not in choices
                    for line in body.lines):
                 raise HTTPException(422, "Выберите действующий трек")

@@ -25,10 +25,15 @@ SUMMARY = f"""
 DETAIL = f"""
     SELECT plan.*,
         (SELECT jsonb_agg(jsonb_build_object(
-            'code', t.code, 'name', t.name, 'active', t.active, 'selected', t.code = 'learning' OR pt.code IS NOT NULL
+            'code', t.code, 'name', t.name, 'active', live.active, 'selected', t.code = 'learning' OR pt.code IS NOT NULL
          ) ORDER BY (t.code = 'learning') DESC, t.code)
-         FROM taxonomy.plan_labels t LEFT JOIN hub.plan_tracks pt ON pt.code = t.code AND pt.plan_id = plan.id
-         WHERE t.plan_id = plan.id AND t.category = 'track' AND (t.active OR pt.code IS NOT NULL)
+         FROM taxonomy.latest live
+         LEFT JOIN taxonomy.plan_labels pinned ON pinned.plan_id = plan.id
+           AND pinned.category='track' AND pinned.code=live.code
+         JOIN taxonomy.versions t ON t.category='track' AND t.code=live.code
+           AND t.version=coalesce(pinned.version,live.version)
+         LEFT JOIN hub.plan_tracks pt ON pt.code = t.code AND pt.plan_id = plan.id
+         WHERE live.category='track' AND (live.active OR pt.code IS NOT NULL)
         ) AS tracks,
         COALESCE((SELECT jsonb_agg(to_jsonb(a) - 'plan_id' ORDER BY a.due_date, a.id)
                   FROM hub.annual_activities a WHERE a.plan_id = plan.id), '[]') AS activities

@@ -75,6 +75,10 @@ class ReferenceTest(unittest.TestCase):
                         AND author = (SELECT id FROM hub.profiles WHERE subject = 'admin'
                                       AND provider = 'local-synthetic')))
             """), dict(since=self.since))
+            conn.execute(text("""
+                DELETE FROM hub.tracks t WHERE t.name='SYN Workshop' AND t.code LIKE 'ref_%'
+                AND NOT EXISTS(SELECT FROM taxonomy.versions v WHERE v.category='track' AND v.code=t.code)
+            """))
             seed_profiles(conn)
 
     def put(self, path, data, status=204):
@@ -190,5 +194,116 @@ class ReferenceTest(unittest.TestCase):
                 page.evaluate("window.dispatchEvent(new Event('focus'))")
                 expect(page.locator("#activity-form")).to_contain_text("План уже изменён")
                 expect(page.locator("#activity-form button[type=submit]")).to_be_disabled()
+            finally:
+                browser.close()
+
+    def test_year_lists_pins_permissions_and_import(self):
+        old = self.plan(2083)
+        supervisor = login("supervisor-a")
+        manager = request(supervisor, "/me")[1]["id"]
+        self.assertEqual(request(supervisor, TRACK[:-1])[0], 404)
+        track = "fltc_" + uuid4().hex
+        task = "fltc_" + uuid4().hex
+        with self.db.begin() as conn:
+            previous = conn.scalar(text("SELECT supervisor_id FROM hub.supervision WHERE employee_id=:id"),
+                                   {"id": self.owner})
+            conn.execute(text("INSERT INTO taxonomy.editors VALUES (:actor)"), {"actor": manager})
+            conn.execute(text("""
+                INSERT INTO hub.supervision(employee_id,supervisor_id) VALUES (:id,:actor)
+                ON CONFLICT(employee_id) DO UPDATE SET supervisor_id=excluded.supervisor_id
+            """), {"id": self.owner, "actor": manager})
+
+        def restore():
+            with self.db.begin() as conn:
+                conn.execute(text("DELETE FROM hub.plans WHERE id=ANY(CAST(:ids AS uuid[]))"), {"ids": self.plans})
+                conn.execute(text("DELETE FROM taxonomy.versions WHERE code IN (:track,:task)"),
+                             {"track": track, "task": task})
+                conn.execute(text("DELETE FROM hub.tracks WHERE code=:track"), {"track": track})
+                conn.execute(text("DELETE FROM taxonomy.editors WHERE profile_id=:actor"), {"actor": manager})
+                conn.execute(text("DELETE FROM hub.supervision WHERE employee_id=:id"), {"id": self.owner})
+                if previous:
+                    conn.execute(text("INSERT INTO hub.supervision(employee_id,supervisor_id) VALUES (:id,:actor)"),
+                                 {"id": self.owner, "actor": previous})
+
+        self.addCleanup(restore)
+        batch = [dict(category="track", code=track, name="SYN Coaching"),
+                 dict(category="fostering", code=task, name="SYN Course", year=2083, staffing="1–2")]
+        upload = "/references/import"
+        self.assertEqual(request(self.teacher, upload, batch, "POST")[0], 404)
+        conflict = [*batch, dict(batch[1], code="fltc_duplicate")]
+        self.assertEqual(request(supervisor, upload, conflict, "POST")[0], 409)
+        self.assertEqual(request(supervisor, upload, batch, "POST")[1]["created"], 2)
+        self.assertEqual(request(supervisor, upload, batch, "POST")[1]["skipped"], 2)
+        self.assertEqual(request(self.teacher, old + "/tracks", {"extra_tracks": [track]}, "PUT")[0], 204)
+        self.put(TRACK + track, change("SYN New"))
+        self.put(TRACK + "ref_duplicate", change("SYN Coaching", 0), 409)
+        self.assertIn("SYN Coaching", [t["name"] for t in request(self.teacher, old)[1]["tracks"] if t["selected"]])
+        new = self.plan(2084)
+        self.assertIn("SYN New", [t["name"] for t in request(self.teacher, new)[1]["tracks"]])
+        route = old + "/annual"
+        choice = dict(code=task, category="fostering", version=1)
+        fields = dict(expected_version=0, data=dict(comment="SYN", signed=True, choices=[choice]))
+        for actor in (self.admin, login("teacher-b")):
+            self.assertEqual(request(actor, route)[0], 404)
+            self.assertEqual(request(actor, route, fields, "PUT")[0], 404)
+        self.assertEqual(request(supervisor, route, fields, "PUT")[0], 404)
+        self.assertEqual(request(self.teacher, new + "/annual", fields, "PUT")[0], 409)
+        invalid = dict(expected_version=0, data=dict(choices=[choice, choice]))
+        self.assertEqual(request(self.teacher, route, invalid, "PUT")[0], 422)
+        for _ in range(2):
+            self.assertEqual(request(self.teacher, route, fields, "PUT")[0], 204)
+        self.assertEqual(request(supervisor, route)[1]["version"], 1)
+        self.assertEqual(request(self.teacher, route, dict(expected_version=0, data={}), "PUT")[0], 409)
+        self.put("/references/fostering/" + task, change("SYN Archived", 1, False, year=2083))
+        self.assertEqual(request(supervisor, upload, batch, "POST")[1]["created"], 0)
+        roster = "/plans/team/annual/2083"
+        self.assertEqual(request(self.admin, roster)[0], 404)
+        rows = request(supervisor, roster)[1]
+        employee = next(row for row in rows if row["id"] == self.owner)
+        self.assertEqual(employee["choices"][0]["name"], "SYN Course")
+        self.assertTrue(employee["signed"])
+        self.assertNotIn("comment", employee)
+        saved = request(supervisor, route)[1]
+        self.assertEqual(saved["data"]["comment"], "SYN")
+        self.assertEqual(saved["options"][0]["name"], "SYN Course")
+        self.assertFalse(saved["options"][0]["active"])
+        self.assertEqual(request(self.teacher, route, dict(expected_version=1, data={}), "PUT")[0], 204)
+        self.assertEqual(request(self.teacher, route, fields | {"expected_version": 2}, "PUT")[0], 409)
+        with self.db.begin() as conn:
+            conn.execute(text("DELETE FROM hub.supervision WHERE employee_id=:id"), {"id": self.owner})
+        self.assertEqual(request(supervisor, route)[0], 404)
+        self.assertNotIn(self.owner, [r["id"] for r in request(supervisor, roster)[1]])
+
+    def test_browser_annual_fields_and_new_track(self):
+        plan = self.plan(2085)
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            try:
+                def logged_in(account):
+                    user = browser.new_page(base_url=BASE, viewport={"width": 390, "height": 844})
+                    self.assertEqual(user.request.post("/api/auth/local-login", data={"account": account},
+                                     headers={"X-FTTC-Action": "session"}).status, 204)
+                    return user
+
+                admin = logged_in("admin")
+                admin.goto("/references")
+                admin.get_by_role("button", name="Добавить трек").click()
+                admin.get_by_label("Название", exact=True).fill("SYN Workshop")
+                admin.get_by_role("button", name="Сохранить", exact=True).click()
+                expect(admin.get_by_role("heading", name="SYN Workshop")).to_be_visible()
+                teacher = logged_in("teacher-a")
+                teacher.goto("/plans?plan=" + plan.split("/")[-1])
+                teacher.get_by_role("button", name="Выбрать треки").click()
+                teacher.get_by_label("SYN Workshop").check()
+                teacher.get_by_role("button", name="Сохранить треки").click()
+                expect(teacher.get_by_role("button", name="Изменить треки")).to_be_visible()
+                show = teacher.get_by_role("button", name="Заполнить или изменить")
+                show.click()
+                teacher.get_by_role("textbox", name="Комментарий", exact=True).fill("SYN annual")
+                teacher.get_by_role("button", name="Сохранить задачи").click()
+                expect(teacher.locator(".annual-form")).to_have_count(0)
+                show.click()
+                expect(teacher.get_by_role("textbox", name="Комментарий", exact=True)).to_have_value("SYN annual")
+                self.assertTrue(teacher.evaluate("document.documentElement.scrollWidth <= innerWidth"))
             finally:
                 browser.close()

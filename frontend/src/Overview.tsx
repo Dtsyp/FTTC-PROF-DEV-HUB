@@ -8,6 +8,7 @@ import { usePlan, usePlans, type AnnualPlan } from './planApi';
 import { useMeetingEmployees } from './meetingApi';
 import { ReadError } from './ReadError';
 import { Recommendations } from './Recommendations';
+import { AnnualTeam } from './AnnualSection';
 import { offline, type Profile } from './session';
 
 type Activity = AnnualPlan['activities'][number];
@@ -128,6 +129,7 @@ export function Team({ profile, directory = false }: { profile: Profile; directo
         <div><FileText />Есть годовой ИПР<b>{withPlan}</b></div>
         <div><CalendarDays />Пока без ИПР<b>{people.length - withPlan}</b></div>
       </div>}
+    {directory && !offline && <AnnualTeam profile={profile.id} employees={people.map(person => person.id)} />}
     <section className="panel roster">
       <div className="section-heading"><h2>{directory ? 'Планы развития' : 'Мои сотрудники'}</h2>
         <Input placeholder="Поиск по имени" aria-label="Поиск по имени" allowClear value={search}
