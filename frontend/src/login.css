@@ -1,0 +1,29 @@
+main.signin { display: grid; grid-template-columns: 48% 1fr; min-height: 100dvh; background: white; max-width: none; padding: 0; }
+.signin-intro { position: relative; isolation: isolate; display: flex; flex-direction: column; overflow: hidden;
+  padding: clamp(32px, 5vw, 96px); background: linear-gradient(152deg, #172e93 0%, #2854dc 53%, #257cf6); color: white; }
+.signin .brand { color: white; padding: 0; align-self: start; }
+.signin .brand small { color: #e2edff; }
+.signin .brand span { background: white; color: #2854dc; }
+.signin-heading { font-size: clamp(32px, 3.65vw, 80px); font-weight: 750; line-height: 1.13;
+  letter-spacing: -.045em; margin: auto 0; padding: 60px 0 20vh; }
+.signin-intro > svg { position: absolute; z-index: -1; width: 115%; height: 54%; bottom: -6%; left: -8%; color: #a2edff; opacity: .65; }
+.signin-body { display: grid; place-items: center; padding: 48px 32px; }
+.signin-box { width: min(100%, 390px); }
+.signin-box h1 { margin: 0 0 32px; font-size: 34px; }
+.signin-box label { margin: 20px 0 8px; font-weight: 650; }
+.signin-box p { font-size: 14px; line-height: 1.6; color: #586984; margin-top: 24px; }
+.signin-box form > .ant-input-lg, .signin-box form > .ant-input-affix-wrapper, .signin-box .ant-btn { height: 50px; }
+.signin-box .ant-btn { font-weight: 650; }
+.signin-box .ant-btn-primary { margin-top: 28px; }
+.signin-box .reveal { display: grid; background: transparent; border: none; padding: 5px; color: #516580; }
+.signin-or { display: flex; gap: 14px; align-items: center; margin: 20px 0; font-size: 13px; color: #586984; }
+.signin-or::before, .signin-or::after { content: ''; height: 1px; flex: 1; background: var(--line); }
+@media (max-width: 800px) {
+  main.signin { display: flex; flex-direction: column; }
+  .signin-intro { padding: 28px max(24px, (100vw - 390px) / 2); }
+  .signin-heading { display: none; }
+  .signin-intro > svg { width: 70%; height: auto; left: 55%; bottom: -70%; }
+  .signin-body { display: block; padding: 38px 24px; }
+  .signin-box { margin: auto; }
+  .signin-box h1 { font-size: 28px; margin-bottom: 24px; }
+}

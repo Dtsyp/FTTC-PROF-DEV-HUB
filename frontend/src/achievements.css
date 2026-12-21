@@ -1,0 +1,16 @@
+.personal-entries { margin-bottom: 2rem; overflow-wrap: anywhere; }
+.personal-entries .date-summary > span { color: #555f70; font-size: .9rem; }
+.achievement-editor h1 { margin-bottom: .4rem; }
+.achievement-editor > p { color: #555f70; margin-bottom: 1.25rem; font-size: .92rem; }
+.achievement-editor form fieldset { display: grid; gap: 1.2rem; padding: 0; border: 0; margin: 0; }
+.achievement-editor label { min-width: 0; }
+.achievement-editor .ant-btn { white-space: normal; height: auto; min-height: 40px; }
+.achievement-detail .actions { margin-top: 1.5rem; gap: 1rem; }
+.evidence-review { padding: 1.25rem; margin-bottom: 1rem; overflow-wrap: anywhere; }
+.evidence-review h3 { margin: .5rem 0; }
+.evidence { margin-top: 1rem; display: grid; gap: .7rem; font-size: .92rem; }
+.evidence .tags { align-items: center; }
+.evidence-source { display: flex; align-items: baseline; gap: .25rem 1rem; flex-wrap: wrap; }
+.evidence summary { cursor: pointer; color: #475875; }
+.evidence details > div { margin-top: .8rem; }
+.evidence details p { margin: .2rem 0; }

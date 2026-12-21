@@ -4,26 +4,36 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request, Response
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import Engine, text
 
-from .auth import require_local_action
+from .auth import EDIT_HEADER, require_local_action
+from .reference_data import active_choices, lock_choices
 from .scope import SUPERVISED, SessionQuery, session_query
 
 OWN = "(item.owner_id = actor.id AND 'teacher' = ANY(actor.roles))"
 VISIBLE = f"({OWN} OR item.owner_id IN ({SUPERVISED}))"
 SUMMARY = f"""
     SELECT item.id, item.owner_id, owner.display_name AS owner_name,
-           item.start_year, item.goal, {OWN} AS editable
-    FROM hub.plans item JOIN hub.profiles owner ON owner.id = item.owner_id CROSS JOIN actor
+           item.start_year, item.goal, period.name AS period_name,
+           period.starts_on AS period_start, period.ends_on AS period_end, {OWN} AS editable
+    FROM hub.plans item JOIN hub.profiles owner ON owner.id = item.owner_id
+    LEFT JOIN taxonomy.plan_labels period ON period.plan_id = item.id AND period.category = 'year'
+    CROSS JOIN actor
     WHERE {VISIBLE}
 """
 DETAIL = f"""
     SELECT plan.*,
         (SELECT jsonb_agg(jsonb_build_object(
-            'code', t.code, 'name', t.name, 'selected', t.code = 'learning' OR pt.code IS NOT NULL
+            'code', t.code, 'name', t.name, 'active', live.active, 'selected', t.code = 'learning' OR pt.code IS NOT NULL
          ) ORDER BY (t.code = 'learning') DESC, t.code)
-         FROM hub.tracks t LEFT JOIN hub.plan_tracks pt ON pt.code = t.code AND pt.plan_id = plan.id
+         FROM taxonomy.latest live
+         LEFT JOIN taxonomy.plan_labels pinned ON pinned.plan_id = plan.id
+           AND pinned.category='track' AND pinned.code=live.code
+         JOIN taxonomy.versions t ON t.category='track' AND t.code=live.code
+           AND t.version=coalesce(pinned.version,live.version)
+         LEFT JOIN hub.plan_tracks pt ON pt.code = t.code AND pt.plan_id = plan.id
+         WHERE live.category='track' AND (live.active OR pt.code IS NOT NULL)
         ) AS tracks,
         COALESCE((SELECT jsonb_agg(to_jsonb(a) - 'plan_id' ORDER BY a.due_date, a.id)
                   FROM hub.annual_activities a WHERE a.plan_id = plan.id), '[]') AS activities
@@ -50,11 +60,23 @@ class TrackSelection(Input):
 ActivityKind = Literal["training", "event", "project"]
 
 
+Description = Annotated[
+    str, StringConstraints(max_length=2000, pattern=r"^[^\x00]*$"),
+    AfterValidator(lambda value: value.strip() or None),
+]
+
+
+class DescriptionEdit(Input):
+    description: Description | None
+    expected_description: Description | None
+
+
 class PlanActivity(BaseModel):
     id: UUID
     track: str
     kind: ActivityKind
     title: str
+    description: str | None
     due_date: date
     source: Literal["manual", "catalog"]
     result: str | None
@@ -71,6 +93,7 @@ class PlanTrack(BaseModel):
     code: str
     name: str
     selected: bool
+    active: bool = True
 
 
 class AnnualPlan(BaseModel):
@@ -78,6 +101,9 @@ class AnnualPlan(BaseModel):
     owner_id: UUID
     owner_name: str
     start_year: int | None
+    period_name: str | None = None
+    period_start: date | None = None
+    period_end: date | None = None
     goal: str
     editable: bool
     tracks: list[PlanTrack]
@@ -85,6 +111,7 @@ class AnnualPlan(BaseModel):
 
 
 class Activity(Input):
+    description: Description | None = None
     track: str
     kind: ActivityKind
     title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300,
@@ -117,6 +144,10 @@ def annual_only(plan):
 
 
 def require_activity_track(query: SessionQuery, plan_id: UUID, track: str):
+    lock_choices(query)
+    locked_plan(query, plan_id)
+    if track not in active_choices(query, "track"):
+        raise HTTPException(409, "Трек недоступен для новой активности")
     extras = selected_extras(query, plan_id)
     if not extras or track not in extras | {"learning"}:
         raise HTTPException(409, "Сохраните дополнительные треки и выберите трек из плана")
@@ -140,6 +171,13 @@ def plan_router(engine: Engine | None) -> APIRouter:
     def open_year(body: PlanCreate, request: Request, response: Response):
         require_local_action(request, "edit")
         with session_query(engine, request) as query:
+            lock_choices(query)
+            if query.rows("""
+                SELECT actor.id FROM actor JOIN taxonomy.latest v ON v.category = 'year' AND v.code = :year
+                WHERE NOT v.active AND 'teacher' = ANY(actor.roles)
+                AND NOT EXISTS (SELECT FROM hub.plans WHERE owner_id = actor.id AND start_year::text = :year)
+            """, year=str(body.start_year)):
+                raise HTTPException(409, "Этот учебный год в архиве. Выберите другой год")
             created = query.rows("""
                 INSERT INTO hub.plans (owner_id, start_year, goal)
                 SELECT actor.id, :year, '' FROM actor WHERE 'teacher' = ANY(actor.roles)
@@ -170,7 +208,9 @@ def plan_router(engine: Engine | None) -> APIRouter:
             annual_only(locked_plan(query, plan_id))
             conn = query.connection
             codes = set(body.extra_tracks)
-            available = set(conn.scalars(text("SELECT code FROM hub.tracks WHERE code <> 'learning'")))
+            lock_choices(query)
+            locked_plan(query, plan_id)
+            available = (active_choices(query, "track").keys() - {"learning"}) | selected_extras(query, plan_id)
             if not codes <= available or len(codes) != len(body.extra_tracks):
                 raise HTTPException(422, "Выберите дополнительные треки из справочника")
             params = {"id": plan_id, "codes": body.extra_tracks}
@@ -194,8 +234,8 @@ def plan_router(engine: Engine | None) -> APIRouter:
             annual_only(locked_plan(query, plan_id))
             require_activity_track(query, plan_id, body.track)
             return query.connection.execute(text("""
-                INSERT INTO hub.plan_activities (plan_id, track, kind, title, due_date)
-                VALUES (:id, :track, :kind, :title, :due_date) RETURNING id
+                INSERT INTO hub.plan_activities (plan_id, track, kind, title, due_date, description)
+                VALUES (:id, :track, :kind, :title, :due_date, :description) RETURNING id
             """), {"id": plan_id, **body.model_dump()}).mappings().one()
 
     @router.get("/{plan_id}/activities/{activity_id}", response_model=ActivityDetail)
@@ -215,5 +255,26 @@ def plan_router(engine: Engine | None) -> APIRouter:
                 UPDATE hub.plan_activities SET result = :result
                 WHERE id = :activity AND plan_id = :plan RETURNING id
             """, activity=activity_id, plan=plan_id, result=body.result)
+
+    @router.put("/{plan_id}/activities/{activity_id}/description", status_code=204, openapi_extra=EDIT_HEADER,
+                responses={409: {"description": "Описание изменилось после открытия формы"}})
+    def edit_description(plan_id: UUID, activity_id: UUID, body: DescriptionEdit, request: Request):
+        require_local_action(request, "edit")
+        with session_query(engine, request) as query:
+            locked_plan(query, plan_id)
+            current = query.one("""
+                SELECT id, description FROM hub.plan_activities
+                WHERE id = :activity AND plan_id = :plan FOR UPDATE
+            """, activity=activity_id, plan=plan_id)
+            if current["description"] == body.description:
+                return
+            if current["description"] != body.expected_description:
+                raise HTTPException(409, "Описание уже изменено. Скопируйте черновик и откройте форму заново.")
+            query.one(f"""
+                UPDATE hub.plan_activities a SET description = :description
+                FROM hub.plans item CROSS JOIN actor
+                WHERE a.id = :activity AND a.plan_id = :plan AND item.id = a.plan_id AND {OWN}
+                RETURNING a.id
+            """, activity=activity_id, plan=plan_id, description=body.description)
 
     return router

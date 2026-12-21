@@ -1,0 +1,27 @@
+.plan-draft, .draft-list, .draft-line, .draft-fields, .draft-note {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; overflow-wrap: anywhere;
+}
+.plan-draft { max-width: 940px; }
+.plan-draft .section-heading, .plan-draft .breadcrumb { margin-bottom: 0; }
+.draft-links, .draft-links a, .draft-intro, .draft-intro a, .draft-confirm {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+}
+.draft-links a, .draft-intro a { font-weight: 600; min-height: 40px; }
+.draft-intro, .draft-confirm { justify-content: space-between; gap: 16px; }
+.draft-intro > div { flex: 1 1 330px; }
+.draft-intro h2 { margin-bottom: 6px; }
+.draft-confirm { align-items: end; }
+.draft-fields { border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin: 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.draft-fields legend { font-weight: 700; padding: 0 6px; }
+.draft-fields p, .draft-fields label:first-of-type { grid-column: 1/-1; }
+.draft-fields p, .draft-intro p { color: #506383; line-height: 1.5; }
+.plan-draft label, .plan-draft select { min-width: 0; }
+.plan-draft .ant-checkbox-wrapper { display: inline-flex; justify-self: start; font-weight: 600; }
+@media (max-width: 660px) {
+  .draft-fields { grid-template-columns: minmax(0, 1fr); }
+  .draft-confirm > * { width: 100%; }
+}
+@media print {
+  .plan-draft, .draft-links { display: none !important; }
+}

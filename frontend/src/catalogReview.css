@@ -1,0 +1,22 @@
+.panel.review-filters, .panel.review-card { display: grid; gap: 1rem; }
+.panel.review-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 1rem 1.25rem; }
+.panel.review-card { grid-template-columns: minmax(0, 1fr) auto; align-items: start; padding-block: 1.25rem; }
+.review-notes { font-size: .9rem; line-height: 1.55; overflow-wrap: anywhere; }
+.review-notes .blocked, .review-notes .ready, .review-edit {
+  display: flex; align-items: center; gap: .45rem; margin-top: .85rem;
+}
+.review-notes .blocked { color: #ac322b; }
+.review-notes .ready { color: #107258; }
+.review-notes ul { margin: .25rem 0; padding-left: 1.45rem; }
+.review-notes p { margin-top: .25rem; color: #56647b; }
+.detail-header .review-notes { margin-bottom: 1rem; }
+.review-edit { background: #eff4ff; border-radius: 9px; font-weight: 650; font-size: .875rem;
+  padding: .65rem 1rem; margin: 0; justify-self: start; }
+.editor .card-fields { display: grid; gap: 1.2rem; padding: 0; border: 0; }
+.editor .track-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: .5rem; }
+.track-choices label { display: flex; align-items: center; min-height: 32px; cursor: pointer; }
+.track-choices input { margin: 0; width: 18px; height: 18px; accent-color: #2854dc; }
+@media (max-width: 760px) {
+  .panel.review-filters, .panel.review-card { grid-template-columns: minmax(0, 1fr); }
+  .panel.review-filters { gap: .65rem; }
+}
