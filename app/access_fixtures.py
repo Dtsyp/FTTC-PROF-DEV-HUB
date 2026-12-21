@@ -47,15 +47,17 @@ def reset(conn: Connection, ids: dict) -> None:
         VALUES (:supervisor_a, :archive), (:supervisor_a, :current), (:supervisor_b, :current)
     """), ids)
     if has_board(conn):
-        # Only the named test fixture gets synthetic contact details on first publication.
-        conn.execute(text("""
+        guard = ""
+        if conn.scalar(text("SELECT to_regclass('hub.project_specs')")):
+            guard = "AND NOT EXISTS (SELECT FROM hub.project_specs WHERE project_id = p.id AND archived)"
+        conn.execute(text(f"""
             INSERT INTO hub.projects AS p (id, author_id, title, published, description, contact_url)
             VALUES (:project, :teacher_a, 'SYN-PROJECT-A', true, 'Описание тестового проекта',
                     'https://example.invalid/contact/teacher-a')
             ON CONFLICT (id) DO UPDATE SET published = true,
                 description = coalesce(p.description, excluded.description),
                 contact_url = coalesce(p.contact_url, excluded.contact_url), version = p.version + 1
-            WHERE NOT p.published
+            WHERE NOT p.published AND p.author_id = excluded.author_id {guard}
         """), ids)
     else:
         conn.execute(text("""

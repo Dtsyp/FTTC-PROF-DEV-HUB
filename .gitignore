@@ -4,3 +4,5 @@ local.toml
 .env
 frontend/node_modules/
 app/static/catalogs/
+frontend/dist/
+production.toml

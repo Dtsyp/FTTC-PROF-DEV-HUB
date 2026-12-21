@@ -1,7 +1,14 @@
-import { useState, type FormEvent } from 'react';
+import { Link, useNavigate, useLocation } from 'react-router';
+import { type FormEvent } from 'react';
 import { Alert, Button, Input } from 'antd';
+import { OutcomeEditor } from './OutcomeEditor';
+import { authorPath, usePrivateView } from './outcomeApi';
+import { activityResult } from './planResults';
+import { TrackSummary } from './TrackSummary';
+import { ActivityDescription } from './ActivityDescription';
+import { RefreshButton } from './RefreshButton';
 import { ReadError } from './ReadError';
-import { errorMessage } from './session';
+import { errorMessage, offline } from './session';
 import {
   type Meeting, clearMeetingAttempt, useMeetingAttempt, useAnnualComparison, useAnnualOptions, useMeeting,
   useMeetingEmployees, useMeetingHistory, useSaveMeeting,
@@ -46,7 +53,7 @@ function MeetingForm({ profile, employee, plan }: { profile: string; employee: s
     {receipt && body ? <>
       <p role="status">{receipt.created ? 'Встреча сохранена' : 'Эта встреча уже сохранена'}</p>
       <div className="actions">
-        <a href={'/meetings/' + receipt.id}>Открыть запись</a>
+        <Link to={'/meetings/' + receipt.id}>Открыть запись</Link>
         <Button onClick={() => submit(body)} loading={mutation.isPending}>Повторить отправку</Button>
         <Button onClick={() => { clearMeetingAttempt(); mutation.reset(); }} disabled={mutation.isPending}>Записать ещё одну встречу</Button>
       </div>
@@ -64,19 +71,26 @@ function MeetingForm({ profile, employee, plan }: { profile: string; employee: s
 function PlanComparison({ profile, employee, plan }: { profile: string; employee: string; plan: string }) {
   const query = useAnnualComparison(profile, employee, plan);
   if (query.isPending) return <p role="status">Загружаем ИПР…</p>;
-  if (query.isError) return <ReadError error={query.error} retry={() => query.refetch()} />;
+  const warning = query.isError && <ReadError error={query.error} retry={() => query.refetch()} />;
+  if (warning && !query.data) return warning;
   if (!query.data) return <Alert type="warning" title="ИПР недоступен" />;
   const { activities, tracks } = query.data;
   return <>
     <section className="panel" aria-labelledby="comparison">
       <header className="section-heading"><h2 id="comparison">План и факт</h2>
-        <Button onClick={() => query.refetch()} loading={query.isFetching}>Обновить сравнение</Button></header>
+        <RefreshButton refresh={query.refetch} label="Обновить сравнение" /></header>
+      {warning}
+      <p className="comparison-goal">{query.data.goal.trim() ? <>
+        <b>Цель на год</b> · {query.data.goal.trim()}</> : 'Цель пока не указана'}</p>
+      <TrackSummary plan={query.data} />
       {activities.length ? <div className="meeting-table-scroll"><table className="meeting-table">
         <thead><tr><th scope="col">Плановая активность</th><th scope="col">Источник</th><th scope="col">Срок в ИПР</th><th scope="col">Фактический результат</th></tr></thead>
         <tbody>{activities.map(item => <tr key={item.id}>
-          <th scope="row">{item.title}<small>{kinds[item.kind]} · {tracks.find(t => t.code === item.track)?.name ?? item.track}</small></th>
+          <th scope="row">{item.title}<small>{kinds[item.kind]} · {tracks.find(t => t.code === item.track)?.name ?? item.track}</small>
+            {item.description && <ActivityDescription text={item.description} />}
+          </th>
           <td>{item.source === 'manual' ? 'Вручную' : 'Каталог'}</td><td><MeetingDate value={item.due_date} /></td>
-          <td>{item.result ?? <span className="empty">Без результата</span>}</td>
+          <td>{activityResult(item) ?? <span className="empty">Без результата</span>}</td>
         </tr>)}</tbody>
       </table></div> : <p className="empty">В этом ИПР пока нет запланированных активностей.</p>}
     </section>
@@ -114,9 +128,9 @@ function History({ profile, employee }: { profile: string; employee: string }) {
     (b.meeting_date ?? '').localeCompare(a.meeting_date ?? '') || a.id.localeCompare(b.id));
   return <section className="panel" aria-labelledby="history">
     <header className="section-heading"><h2 id="history">История встреч</h2>
-      <Button onClick={() => query.refetch()} loading={query.isFetching}>Обновить историю</Button></header>
+      <RefreshButton refresh={query.refetch} label="Обновить историю" /></header>
     {meetings.length ? <ol className="meeting-history">{meetings.map(item => <li key={item.id}>
-      <h3><a href={'/meetings/' + item.id}><MeetingDate value={item.meeting_date} /></a></h3>
+      <h3><Link to={'/meetings/' + item.id}><MeetingDate value={item.meeting_date} /></Link></h3>
       <MeetingFields item={item} />
     </li>)}</ol> : <p className="empty">Доступных встреч пока нет.</p>}
   </section>;
@@ -135,23 +149,31 @@ function MeetingFields({ item }: { item: Meeting }) {
 
 export function MeetingDetail({ profile, id }: { profile: string; id: string }) {
   const query = useMeeting(profile, id);
+  const visible = usePrivateView(profile, authorPath(id), id);
   if (query.isPending) return <p role="status">Загружаем встречу…</p>;
   if (query.isError) return <ReadError error={query.error} retry={() => query.refetch()} />;
-  if (!query.data) return <section className="panel"><h1>Встреча недоступна</h1><p><a href="/meetings">К встречам 1-на-1</a></p></section>;
+  if (!query.data) return <section className="panel"><h1>Встреча недоступна</h1><p><Link to="/meetings">К встречам 1-на-1</Link></p></section>;
   const item = query.data;
+  const details = <article className="panel private-meeting">
+    <h2><MeetingDate value={item.meeting_date} /></h2><MeetingFields item={item} />
+  </article>;
   return <>
-    <nav className="breadcrumb"><a href={meetingsUrl(item.employee_id, item.plan_id ?? '', true)}>К истории встреч</a></nav>
+    <nav className="breadcrumb"><Link to={meetingsUrl(item.employee_id, item.plan_id ?? '', true)}>К истории встреч</Link></nav>
     <header className="section-heading"><h1>Встреча 1-на-1</h1>
-      <Button onClick={() => query.refetch()} loading={query.isFetching}>Обновить запись</Button></header>
-    <article className="panel"><h2><MeetingDate value={item.meeting_date} /></h2><MeetingFields item={item} /></article>
+      <RefreshButton refresh={query.refetch} label="Обновить запись" /></header>
+    {!offline && item.author_id === profile ?
+      <OutcomeEditor year={item.start_year} meetingDate={item.meeting_date} profile={profile} meeting={id} visible={visible}>
+        {details}
+      </OutcomeEditor> : visible && details}
   </>;
 }
 
 export function MeetingWorkspace({ profile }: { profile: string }) {
   const employees = useMeetingEmployees(profile);
-  const params = new URLSearchParams(location.search);
-  const [employeeId, setEmployee] = useState(() => params.get('employee') ?? '');
-  const [planId, setPlan] = useState(() => params.get('plan') ?? '');
+  const navigate = useNavigate();
+  const params = new URLSearchParams(useLocation().search);
+  const employeeId = params.get('employee') ?? '';
+  const planId = params.get('plan') ?? '';
   const historyView = params.get('view') === 'history';
   if (employees.isPending) return <p role="status">Загружаем сотрудников…</p>;
   if (employees.isError) return <ReadError error={employees.error} retry={() => employees.refetch()} />;
@@ -165,23 +187,20 @@ export function MeetingWorkspace({ profile }: { profile: string }) {
           <label htmlFor="meeting-employee">Сотрудник</label>
           <select id="meeting-employee" value={selected?.id ?? ''} onChange={e => {
             clearMeetingAttempt();
-            setEmployee(e.target.value);
-            setPlan('');
-            window.history.replaceState(null, '', meetingsUrl(e.target.value, '', historyView));
+            navigate(meetingsUrl(e.target.value, '', historyView), { replace: true });
           }}>
             <option value="">Выберите сотрудника</option>
             {employees.data.items.map(item => <option key={item.id} value={item.id}>{item.display_name}</option>)}
           </select>
         </div>
-        {selected && <a href={meetingsUrl(selected.id, planId, !historyView)}>
-          {historyView ? 'К сравнению' : 'История встреч'}</a>}
+        {selected && <Link to={meetingsUrl(selected.id, planId, !historyView)}>
+          {historyView ? 'К сравнению' : 'История встреч'}</Link>}
       </div>
       {!employees.data.total && <p className="panel empty">У вас пока нет назначенных сотрудников.</p>}
       {selected && (historyView ? <History key={selected.id} profile={profile} employee={selected.id} /> :
         <EmployeePlans key={selected.id} profile={profile} employee={selected.id} plan={planId} selectPlan={id => {
           clearMeetingAttempt();
-          setPlan(id);
-          window.history.replaceState(null, '', meetingsUrl(selected.id, id));
+          navigate(meetingsUrl(selected.id, id), { replace: true });
         }} />)}
     </div>
   </>;

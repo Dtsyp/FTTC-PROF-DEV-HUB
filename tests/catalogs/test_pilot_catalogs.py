@@ -1,9 +1,14 @@
+import json
 import os
 import subprocess
 import sys
+import time
 import unittest
-from datetime import timedelta
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 from uuid import UUID
 
 from playwright.sync_api import expect, sync_playwright
@@ -15,6 +20,7 @@ from tests.http_server import server
 
 BASE = "http://127.0.0.1:18036"
 API = "/api/catalog-cards"
+SEARCH = API + "/search"
 CONFIG = "local-login.example.toml"
 EDIT = {"X-FTTC-Action": "edit"}
 INTERNAL = {
@@ -58,6 +64,7 @@ class PilotCatalogTest(unittest.TestCase):
     def clear_created(self):
         with self.db.begin() as conn:
             for card_id in self.created:
+                conn.execute(text("DELETE FROM hub.catalog_favorites WHERE card_id = :id"), {"id": card_id})
                 conn.execute(text("DELETE FROM hub.catalog_cards WHERE id = :id"), {"id": card_id})
 
     def context(self, account=None):
@@ -83,7 +90,9 @@ class PilotCatalogTest(unittest.TestCase):
         return client.put(path, headers=headers, params={"version": version}, data=fields)
 
     def publish(self, client, card_id, published=True):
-        reply = client.put(f"{API}/{card_id}/publication", headers=EDIT, data={"published": published})
+        version = client.get(f"{API}/{card_id}").json()["version"]
+        reply = client.put(f"{API}/{card_id}/publication", headers=EDIT, params={"version": version},
+                           data={"published": published})
         self.assertEqual(reply.status, 200, reply.text())
         self.assertEqual(reply.json()["published"], published)
 
@@ -91,6 +100,310 @@ class PilotCatalogTest(unittest.TestCase):
         reply = client.get(API)
         self.assertEqual(reply.status, 200, reply.text())
         return [card["id"] for card in reply.json()["items"]]
+
+    def test_server_search_filters_visible_revisions_and_counts(self):
+        editor = self.context("editor").request
+        reader = self.context("teacher-a").request
+        other = self.context("teacher-b").request
+        start, edge_day, after = [(self.today + timedelta(days=i)).isoformat() for i in (1, 3, 4)]
+        first = self.create(editor, INTERNAL | {
+            "title": "SYN-43 Языковой курс 100%_\\", "starts_on": start, "ends_on": edge_day,
+            "card_type": "Курс", "tracks": ["learning", "extra_1"]})
+        second = self.create(editor, EXTERNAL | {
+            "title": "SYN-43 Языковой курс 10001", "starts_on": edge_day,
+            "card_type": "Вебинар", "tracks": ["extra_2"]})
+        unknown = self.create(editor, EXTERNAL | {"title": "SYN-43 Без даты"})
+        draft = self.create(editor, INTERNAL | {"title": "SYN-43 Языковой курс 100%_"})
+        for key in (first, second, unknown):
+            self.publish(editor, key)
+
+        def matches(client=reader, **filters):
+            reply = client.post(SEARCH, data={"q": "SYN-43"} | filters)
+            self.assertEqual(reply.status, 200, reply.text())
+            self.assertEqual(reply.headers["cache-control"], "no-store")
+            result = reply.json()
+            self.assertEqual(result["total"], len(result["items"]))
+            self.assertEqual(result["track_names"]["learning"], "Learning")
+            for item in result["items"]:
+                self.assertFalse({"review", "edited_by", "actor_id", "blockers"} & item.keys())
+            return [item["id"] for item in result["items"]]
+
+        self.assertEqual(self.context().request.post(SEARCH, data={}).status, 401)
+        self.assertEqual(matches(), [first, second, unknown])
+        self.assertEqual(matches(dates="current"), [first, second])
+        self.assertEqual(matches(dates="past"), [])
+        self.assertIn(draft, matches(editor))
+        self.assertEqual(matches(q="КУРС  языковой SYN-43"), [first, second])
+        for symbol in ("%", "_", "\\"):
+            self.assertEqual(matches(q="SYN-43 " + symbol), [first])
+        self.assertEqual(matches(kind="external"), [second, unknown])
+        self.assertEqual(matches(dates="unknown", types=["none"], tracks=["none"]), [unknown])
+        self.assertEqual(matches(ends_on=start), [first])
+        self.assertEqual(matches(starts_on=after), [])
+        edge = dict(starts_on=edge_day, ends_on=edge_day, types=["Курс", "Вебинар"])
+        self.assertEqual(matches(**edge, tracks=["extra_1", "extra_2"]), [first, second])
+        self.assertEqual(matches(**edge, tracks=["extra_1"]), [first])
+        self.assertEqual(matches(**edge, tracks=["extra_3"]), [])
+        self.assertEqual(matches(types=["unknown"]), [])
+        self.assertEqual(reader.put(f"{API}/{first}/favorite", headers=EDIT).status, 204)
+        self.assertEqual(matches(favorites=True, **edge), [first])
+        self.assertEqual(matches(other, favorites=True, **edge), [])
+        self.publish(editor, first, False)
+        self.assertEqual(matches(favorites=True), [])
+        self.assertEqual(matches(**edge), [second])
+        self.assertEqual(reader.get(f"{API}/{first}").status, 404)
+        for invalid in ({"kind": "other"}, {"q": "a" * 301}, {"q": "\x00"}, {"tracks": ["\x00"]},
+                        {"dates": "unknown", "starts_on": "2027-02-01"}, {"ends_on": "2027-02-29"},
+                        {"starts_on": "1672531200"},
+                        {"starts_on": "2027-02-12", "ends_on": "2027-02-11"}, {"can_edit": True}):
+            self.assertEqual(reader.post(SEARCH, data=invalid).status, 422)
+
+    def test_server_search_late_response_and_retry(self):
+        editor = self.context("editor").request
+        first = self.create(editor, INTERNAL | {"title": "SYN-43 Первый"})
+        second = self.create(editor, INTERNAL | {"title": "SYN-43 Второй"})
+        for key in (first, second):
+            self.publish(editor, key)
+        page = self.context("teacher-a").new_page()
+        requests = []
+        page.on("request", lambda r: requests.append(r) if r.url.startswith(BASE + API) else None)
+        page.goto("/catalogs?kind=internal")
+        rows = page.locator(".catalog-result")
+        expect(rows.filter(has_text="SYN-43 Второй")).to_be_visible()
+        self.assertEqual([r.url for r in requests], [BASE + SEARCH])
+        search = page.get_by_label("Поиск по названию")
+        field = search.element_handle()
+        held = []
+
+        def hold_first(route):
+            held.append((route, route.fetch()))
+            page.evaluate("window.searchResponseReady = true")
+
+        page.route(BASE + SEARCH, hold_first, times=1)
+        search.fill("Первый")
+        page.wait_for_function("window.searchResponseReady === true")
+        pending, old = held[0]
+        self.assertEqual([r["id"] for r in old.json()["items"]], [first])
+        expect(page.locator(".count")).to_have_count(0)
+        expect(rows).to_have_count(0)
+        self.publish(editor, first, False)
+        search.fill("Второй")
+        expect(rows).to_have_count(1)
+        expect(rows.first).to_contain_text("SYN-43 Второй")
+        pending.fulfill(response=old)
+        page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+        expect(rows.first).to_contain_text("SYN-43 Второй")
+        page.route(BASE + SEARCH, lambda route: route.fulfill(status=503), times=1)
+        search.fill("Первый")
+        retry = page.get_by_role("button", name="Повторить запрос")
+        expect(retry).to_be_visible()
+        expect(rows).to_have_count(0)
+        retry.click()
+        expect(page.locator(".count")).to_contain_text("· 0")
+        self.assertTrue(field.evaluate("node => node.isConnected"))
+
+    def test_discovery_intersection_history_and_visibility(self):
+        editor = self.context("editor").request
+        teacher = self.context("teacher-a")
+        reader = teacher.request
+        title = "Цифровые методы обучения языкам"
+        start, edge, after = [(self.today + timedelta(days=i)).isoformat() for i in (1, 3, 4)]
+        course = INTERNAL | {"title": title, "card_type": "Курс", "tracks": ["learning", "extra_1"],
+                             "starts_on": start, "ends_on": edge}
+        webinar = EXTERNAL | {"title": title, "card_type": "Вебинар", "tracks": ["extra_2"], "starts_on": edge}
+        first = self.create(editor, course)
+        second = self.create(editor, webinar)
+        undated = self.create(editor, INTERNAL | {"title": title})
+        later = self.create(editor, webinar | {"starts_on": after})
+        draft = self.create(editor, course)
+        for key in (first, second, undated, later):
+            self.publish(editor, key)
+        result = reader.get(API).json()
+        public = {c["id"]: c for c in result["items"]}
+        self.assertNotIn(draft, public)
+        self.assertEqual(reader.get(f"{API}/{draft}").status, 404)
+        self.assertEqual(public[first]["tracks"], ["learning", "extra_1"])
+        self.assertEqual(public[second]["card_type"], "Вебинар")
+        self.assertEqual(public[undated]["tracks"], [])
+        self.assertIsNone(public[undated]["card_type"])
+        detail = reader.get(f"{API}/{first}").json()
+        self.assertEqual(detail["track_names"]["learning"], "Learning")
+        self.assertEqual(detail["tracks"], public[first]["tracks"])
+        self.assertNotIn("review", detail)
+
+        page = teacher.new_page()
+        page.set_viewport_size({"width": 390, "height": 740})
+        page.clock.install()
+        page.goto("/catalogs")
+        search = page.get_by_label("Поиск по названию")
+        expect(page.locator(".count")).to_be_visible()
+        rows = page.locator(".catalog-result")
+        traffic = []
+        page.on("request", lambda r: traffic.append(r) if r.resource_type in ("document", "xhr") else None)
+        # Slow runners can pause longer than the debounce between keystrokes.
+        # Control browser time so this represents a single burst of typing.
+        page.clock.pause_at(datetime.now(timezone.utc) + timedelta(seconds=2))
+        search.press_sequentially("ЯЗЫКАМ   методы")
+        page.clock.run_for(249)
+        self.assertEqual(traffic, [])
+        page.clock.resume()
+        expect(search).to_have_value("ЯЗЫКАМ   методы")
+        expect(rows).to_have_count(4)
+        self.assertEqual([(r.method, r.url) for r in traffic], [("POST", BASE + SEARCH)])
+        self.assertEqual(traffic[0].post_data_json["q"], "ЯЗЫКАМ   методы")
+        begin = page.get_by_label("С даты", exact=True)
+        end = page.get_by_label("По дату включительно")
+        begin.fill(edge)
+        expect(rows).to_have_count(3)
+        end.fill(edge)
+        expect(rows).to_have_count(2)
+        expect(rows.first).to_contain_text("itmo.example.invalid")
+        expect(rows.last).to_contain_text("events.example.invalid")
+
+        def choose(name, value):
+            field = page.get_by_role("combobox", name=name, exact=True)
+            field.click()
+            field.fill(value)
+            page.get_by_role("option", name=value, exact=True).click()
+            page.keyboard.press("Escape")
+
+        choose("Тип возможности", "Курс")
+        expect(rows).to_have_count(1)
+        choose("Тип возможности", "Вебинар")
+        expect(rows).to_have_count(2)
+        choose("Треки", "Дополнительный трек 2")
+        expect(rows).to_have_count(1)
+        expect(rows.first).to_contain_text("Вебинар")
+        choose("Треки", "Дополнительный трек 1")
+        expect(rows).to_have_count(2)
+        self.assertTrue(all(r.url == BASE + SEARCH and r.resource_type == "xhr" for r in traffic))
+        self.assertEqual(traffic[-1].post_data_json["tracks"], ["extra_2", "extra_1"])
+        self.assertEqual(traffic[-1].post_data_json["types"], ["Курс", "Вебинар"])
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+        saved = page.url
+        page.evaluate("window.scrollTo(0,document.body.scrollHeight)")
+        position = page.evaluate("scrollY")
+        self.assertGreater(position, 50)
+        rows.last.get_by_role("link").click()
+        expect(page.get_by_role("heading", name=title, level=1)).to_be_visible()
+        expect(page.get_by_role("link", name=EXTERNAL["source_url"])).to_be_visible()
+        page.get_by_role("link", name="К каталогу").click()
+        expect(page).to_have_url(saved)
+        expect(search).to_have_value("ЯЗЫКАМ   методы")
+        expect(rows).to_have_count(2)
+        self.assertAlmostEqual(page.evaluate("scrollY"), position, delta=2)
+        page.go_forward()
+        expect(page.get_by_role("heading", name=title, level=1)).to_be_visible()
+        self.publish(editor, second, False)
+        page.go_back()
+        expect(page).to_have_url(saved)
+        expect(search).to_have_value("ЯЗЫКАМ   методы")
+        expect(rows).to_have_count(1)
+        expect(rows.first).to_contain_text("Курс")
+        self.assertNotIn(second, self.ids(reader))
+        self.assertEqual(reader.get(f"{API}/{second}").status, 404)
+        page.goto(f"/catalogs/{second}")
+        expect(page.get_by_role("heading", name="Карточка недоступна")).to_be_visible()
+        page.goto(saved)
+        expect(rows).to_have_count(1)
+        end.fill(start)
+        expect(page.get_by_role("alert")).to_contain_text("раньше")
+        expect(rows).to_have_count(0)
+        begin.fill((self.today + timedelta(days=5)).isoformat())
+        end.fill((self.today + timedelta(days=5)).isoformat())
+        expect(page.locator(".count")).to_contain_text("· 0")
+        expect(page.get_by_text("Карточек по выбранным условиям пока нет.")).to_be_visible()
+        page.get_by_role("button", name="Сбросить всё").click()
+        expect(page).to_have_url(BASE + "/catalogs")
+        expect(search).to_have_value("")
+        expect(begin).to_have_value("")
+        expect(end).to_have_value("")
+        search.fill(title)
+        begin.fill(edge)
+        page.get_by_role("combobox", name="Даты", exact=True).select_option("unknown")
+        expect(begin).to_have_value("")
+        expect(rows).to_have_count(1)
+        expect(rows.first).to_contain_text("Не указано")
+        page.goto("/catalogs?from=2026-02-30")
+        expect(page.get_by_role("alert")).to_contain_text("Проверьте даты")
+
+    def test_list_retry_and_editor_revocation(self):
+        ctx = self.context("editor")
+        profile = ctx.request.get("/api/me").json()["id"]
+        draft = self.create(ctx.request, INTERNAL)
+        page = ctx.new_page()
+        page.goto("/catalogs")
+        search = page.get_by_label("Поиск по названию")
+        with page.expect_response(BASE + SEARCH):
+            search.press_sequentially("мастерская")
+        item = page.locator(f'a[href="/catalogs/{draft}"]')
+        expect(item).to_be_visible()
+        page.route(BASE + SEARCH, lambda route: route.fulfill(status=503), times=1)
+        page.get_by_role("button", name="Обновить", exact=True).click()
+        retry = page.get_by_role("button", name="Повторить запрос")
+        expect(retry).to_be_visible()
+        expect(item).to_be_visible()
+        expect(search).to_have_value("мастерская")
+        try:
+            with self.db.begin() as conn:
+                conn.execute(text("DELETE FROM hub.catalog_editors WHERE profile_id = :id"), {"id": profile})
+            retry.click()
+            expect(retry).to_have_count(0)
+            expect(item).to_have_count(0)
+            expect(search).to_have_value("мастерская")
+            expect(page.get_by_role("link", name="Создать карточку")).to_have_count(0)
+            self.assertEqual(ctx.request.get(f"{API}/{draft}").status, 404)
+        finally:
+            with self.db.begin() as conn:
+                conn.execute(text("INSERT INTO hub.catalog_editors VALUES (:id) ON CONFLICT DO NOTHING"),
+                             {"id": profile})
+
+    def test_refresh_keeps_filters_and_current_list_until_response(self):
+        editor = self.context("editor").request
+        card = self.create(editor, INTERNAL)
+        self.publish(editor, card)
+        page = self.context("teacher-a").new_page()
+        page.goto("/catalogs")
+        item = page.get_by_role("link", name=INTERNAL["title"], exact=True)
+        expect(item).to_be_visible()
+        search = page.get_by_label("Поиск по названию")
+        search.fill("Весенняя")
+        field = search.element_handle()
+        dates = page.get_by_role("combobox", name="Даты", exact=True)
+        dates.select_option("unknown")
+        expect(item).to_be_visible()
+        requests = []
+        page.on("request", lambda r: requests.append(r.url) if r.resource_type in ("document", "xhr") else None)
+        page.get_by_role("link", name="Возможности ИТМО", exact=True).click()
+        expect(page.get_by_role("heading", name="Возможности ИТМО", exact=True)).to_be_visible()
+        expect(dates).to_have_value("unknown")
+        dates.select_option("past")
+        expect(page.locator(".count")).to_contain_text("· 0")
+        expect(item).to_have_count(0)
+        page.go_back()
+        expect(dates).to_have_value("unknown")
+        expect(item).to_be_visible()
+        expect(search).to_have_value("Весенняя")
+        self.assertTrue(field.evaluate("node => node.isConnected"))
+        self.assertTrue(requests and all(url == BASE + SEARCH for url in requests))
+        requests.clear()
+
+        # Hold one real response so we can inspect the intermediate frame without a timer.
+        self.publish(editor, card, False)
+        held = []
+        page.route(BASE + SEARCH, lambda route: held.append(route))
+        refresh = page.get_by_role("button", name="Обновить", exact=True)
+        with page.expect_request(BASE + SEARCH):
+            refresh.click()
+        expect(refresh).to_have_attribute("aria-busy", "true")
+        expect(item).to_be_visible()
+        expect(search).to_have_value("Весенняя")
+        self.assertEqual(len(held), 1)
+        held[0].continue_()
+        expect(refresh).to_have_attribute("aria-busy", "false")
+        expect(item).to_have_count(0)
+        self.assertEqual(requests, [BASE + SEARCH])
+        self.assertTrue(field.evaluate("node => node.isConnected"))
 
     def test_existing_id_lifecycle_and_denied_writes(self):
         editor = self.context("editor").request
@@ -115,12 +428,16 @@ class PilotCatalogTest(unittest.TestCase):
         def restore():
             with self.db.begin() as conn:
                 conn.execute(text("""
+                    DELETE FROM hub.catalog_revisions WHERE card_id = :id AND version > :version
+                """), previous | {"id": CARD})
+                conn.execute(text("""
                     UPDATE hub.catalog_cards SET title = :title, catalog_kind = :catalog_kind,
                         starts_on = :starts_on, ends_on = :ends_on, source_url = :source_url,
                         published = :published, version = :version WHERE id = :id
                 """), previous | {"id": CARD})
         self.addCleanup(restore)
-        incomplete = editor.put(path + "/publication", headers=EDIT, data={"published": True})
+        incomplete = editor.put(path + "/publication", params={"version": previous["version"]},
+                                headers=EDIT, data={"published": True})
         self.assertEqual(incomplete.status, 409, incomplete.text())
         self.assertEqual(reader.get(path).status, 404)
         reply = self.replace(editor, path, INTERNAL)
@@ -142,7 +459,8 @@ class PilotCatalogTest(unittest.TestCase):
                     SELECT title, catalog_kind, source_url, published FROM hub.catalog_cards WHERE id = :id
                 """), {"id": CARD}).one()
                 self.assertEqual(saved, (INTERNAL["title"], "internal", INTERNAL["source_url"], True))
-        denied = reader.put(path + "/publication", headers=EDIT, data={"published": False})
+        denied = reader.put(path + "/publication", params={"version": card["version"]},
+                            headers=EDIT, data={"published": False})
         self.assertEqual(denied.status, 404)
         self.assertEqual(reader.post(API, headers=EDIT, data=EXTERNAL).status, 404)
         with self.db.connect() as conn:
@@ -222,14 +540,14 @@ class PilotCatalogTest(unittest.TestCase):
         teacher = self.context().new_page()
         self.login_from_cabinet(editor, "Войти как редактор", "SYN-EDITOR")
         self.login_from_cabinet(teacher, "Войти как преподаватель", "SYN-PROFILE-A")
-        editor.locator('a[href="/catalogs"]').click()
+        editor.get_by_role("link", name="Возможности", exact=True).click()
         start = self.today + timedelta(days=14)
         internal = INTERNAL | {"starts_on": start.isoformat(), "ends_on": (start + timedelta(days=3)).isoformat()}
         external = EXTERNAL | {"starts_on": (start + timedelta(days=7)).isoformat()}
         first = self.create_from_form(editor, internal, capture=True)
         editor.get_by_role("link", name="К каталогу").click()
         second = self.create_from_form(editor, external)
-        teacher.locator('a[href="/catalogs"]').click()
+        teacher.get_by_role("link", name="Возможности", exact=True).click()
 
         def link_order():
             return [link for link in teacher.locator("a").all_text_contents()
@@ -344,7 +662,11 @@ class PilotCatalogTest(unittest.TestCase):
         editor = self.context("editor")
         page = editor.new_page()
         card_id = self.create(editor.request, INTERNAL)
-        page.goto(f"/catalogs/{card_id}")
+        # Finish the initial background session check before expiring the
+        # session. This scenario specifically exercises the manual refresh.
+        with page.expect_response(BASE + "/api/notifications") as initial:
+            page.goto(f"/catalogs/{card_id}")
+        self.assertEqual(initial.value.status, 200)
         expect(page.get_by_role("heading", name=INTERNAL["title"], exact=True)).to_be_visible()
         profile = editor.request.get("/api/me").json()["id"]
         with self.db.begin() as conn:
@@ -399,3 +721,274 @@ class PilotCatalogTest(unittest.TestCase):
         tab.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
         self.assertIsNone(tab.evaluate("sessionStorage.getItem('test-draft-was-shown')"))
         expect(tab.get_by_text(secret, exact=True)).to_have_count(0)
+
+    def test_review_readiness_history_and_reader_contract(self):
+        editor = self.context("editor").request
+        reader = self.context("teacher-a").request
+        queue = API + "/review"
+        for endpoint in (queue, API + "/editor-options"):
+            self.assertEqual(self.context().request.get(endpoint).status, 401)
+            self.assertEqual(reader.get(endpoint).status, 404)
+            self.assertEqual(self.context("admin").request.get(endpoint).status, 404)
+
+        def pending():
+            response = editor.get(queue)
+            self.assertEqual(response.status, 200, response.text())
+            return {c["id"]: c["review"] for c in response.json()["items"]}
+
+        draft = self.create(editor, INTERNAL | {"catalog_kind": None, "source_url": None})
+        path = f"{API}/{draft}"
+        status = path + "/publication"
+        self.assertEqual(reader.get(path).status, 404)
+        item = pending()[draft]
+        self.assertEqual(item, editor.get(path).json()["review"])
+        self.assertEqual(item["state"], "draft")
+        self.assertEqual(item["edited_by"], editor.get("/api/me").json()["display_name"])
+        self.assertEqual(item["blockers"], ["Выберите каталог", "Добавьте ссылку на источник"])
+        self.assertEqual(item["warnings"], ["дата", "тип", "треки"])
+        for method, url, body in [(editor.put, status, {"published": True}),
+                                  (editor.patch, path, {"title": "SYN-PATCH"})]:
+            self.assertEqual(method(url, headers=EDIT, data=body).status, 422)
+        failure = editor.put(status, headers=EDIT, params={"version": 1}, data={"published": True})
+        self.assertEqual(failure.status, 409)
+        self.assertEqual(failure.json()["detail"], ". ".join(item["blockers"]))
+        for invalid in ({"card_type": "Вебинар"}, {"tracks": ["extra_4"]},
+                        {"tracks": ["learning"] * 2}, {"edited_by": "SYN-FORGED"}):
+            self.assertEqual(self.replace(editor, path, INTERNAL | invalid, version=1).status, 422)
+        fields = INTERNAL | {"tracks": ["learning", "extra_1"], "card_type": "Курс"}
+        self.assertEqual(self.replace(editor, path, fields, version=1).status, 200)
+        self.assertEqual(pending()[draft]["warnings"], ["дата"])
+        for reply in [editor.put(status, headers=EDIT, params={"version": 1}, data={"published": True}),
+                      editor.patch(path, headers=EDIT, params={"version": 1}, data={"title": "SYN-LOST"})]:
+            self.assertEqual(reply.status, 409)
+            self.assertEqual(reply.headers["x-fttc-conflict"], "stale-version")
+        self.assertEqual(self.replace(editor, path, EXTERNAL, version=2).status, 422)
+        self.assertEqual(self.replace(editor, path, INTERNAL, version=2).status, 200)
+        self.publish(editor, draft)
+        self.publish(editor, draft)  # no state change, no spurious revision
+        self.assertNotIn(draft, pending())
+        visible = reader.get(path).json()
+        self.assertEqual(visible["version"], 4)
+        self.assertFalse(visible["can_edit"])
+        for card in [visible, next(c for c in reader.get(API).json()["items"] if c["id"] == draft)]:
+            self.assertFalse({"review", "edited_by", "actor_id", "state", "warnings", "blockers"} & card.keys())
+        self.publish(editor, draft, False)
+        self.assertEqual(reader.get(path).status, 404)
+        self.assertEqual(editor.patch(path, headers=EDIT, params={"version": 5}, data={"title": "SYN-6"}).status, 200)
+        saved = pending()[draft]
+        self.assertEqual((saved["state"], saved["card_type"], saved["tracks"]),
+                         ("withdrawn", "Курс", ["learning", "extra_1"]))
+        with self.db.begin() as conn:
+            self.assertEqual(conn.execute(text("""
+                SELECT version, action FROM hub.catalog_revisions WHERE card_id = :id ORDER BY version
+            """), {"id": draft}).all(), [(1, "create"), (2, "edit"), (3, "edit"), (4, "publish"),
+                                          (5, "withdraw"), (6, "edit")])
+            # An older application can update a card between downgrade and re-upgrade.
+            conn.execute(text("""
+                UPDATE hub.catalog_cards SET version = version + 1, title = '  ', source_url = 'https://['
+                WHERE id = :id
+            """), {"id": draft})
+        legacy = pending()[draft]
+        self.assertEqual((legacy["state"], legacy["edited_by"]), ("unknown", None))
+        self.assertEqual(legacy["blockers"], ["Укажите название", "Исправьте ссылку на источник (HTTP или HTTPS)"])
+        self.assertEqual(editor.put(status, headers=EDIT, params={"version": 7}, data={"published": True}).status, 409)
+        self.assertEqual(self.replace(editor, path, EXTERNAL, version=7).status, 200)
+        self.assertEqual(pending()[draft]["state"], "unknown")
+
+    def test_review_queue_edit_and_refresh(self):
+        ctx = self.context("editor")
+        page = ctx.new_page()
+        page.goto("/catalogs/new")
+        page.get_by_label("Название", exact=True).fill(EXTERNAL["title"])
+        page.get_by_role("combobox", name="Каталог", exact=True).select_option("external")
+        page.get_by_role("button", name="Сохранить черновик").click()
+        expect(page.get_by_role("heading", name=EXTERNAL["title"])).to_be_visible()
+        card_id = page.url.rsplit("/", 1)[1]
+        self.created.add(card_id)
+        expect(page.get_by_role("button", name="Опубликовать", exact=True)).to_be_disabled()
+        expect(page.get_by_text("Добавьте ссылку на источник")).to_be_visible()
+        other = self.create(ctx.request, INTERNAL)
+        page.get_by_role("link", name="Очередь проверки").click()
+        expect(page.get_by_role("link", name=INTERNAL["title"])).to_be_visible()
+        requests = []
+        page.on("request", lambda r: requests.append(r.url) if r.resource_type in ("document", "xhr") else None)
+        # Both changes in a single turn must survive the router transition.
+        page.locator(".review-filters select").evaluate_all("""([kind, state, readiness]) => {
+            for (const [field, value] of [[kind, "external"], [readiness, "blocked"]]) {
+                field.value = value;
+                field.dispatchEvent(new Event("change", { bubbles: true }));
+            }
+        }""")
+        expect(page.get_by_role("combobox", name="Каталог")).to_have_value("external")
+        expect(page.get_by_role("combobox", name="Готовность")).to_have_value("blocked")
+        expect(page.get_by_role("link", name=INTERNAL["title"])).to_have_count(0)
+        link = page.get_by_role("link", name=EXTERNAL["title"])
+        node = link.element_handle()
+        self.assertEqual(requests, [])
+        endpoint = BASE + API + "/review"
+        held = []
+        page.route(endpoint, lambda route: held.append(route), times=1)
+        refresh = page.get_by_role("button", name="Обновить", exact=True)
+        with page.expect_request(endpoint):
+            refresh.click()
+        expect(refresh).to_have_attribute("aria-busy", "true")
+        refresh.dispatch_event("click")
+        expect(link).to_be_visible()
+        held[0].fulfill(status=503, json={"detail": "SYN-503"})
+        expect(page.get_by_role("alert")).to_contain_text("SYN-503")
+        expect(link).to_be_visible()
+        page.get_by_role("button", name="Повторить запрос").click()
+        expect(page.get_by_role("alert")).to_have_count(0)
+        self.assertTrue(node.evaluate("node => node.isConnected"))
+        self.assertEqual(requests, [endpoint, endpoint])
+        page.set_viewport_size({"width": 390, "height": 844})
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+        page.get_by_role("link", name="Исправить", exact=True).click()
+        page.get_by_role("combobox", name="Тип", exact=True).select_option("Семинар")
+        for name in ("Learning", "Дополнительный трек 1"):
+            page.get_by_role("checkbox", name=name).check()
+        page.get_by_label("Ссылка на источник").fill(EXTERNAL["source_url"])
+        page.get_by_role("button", name="Сохранить изменения").click()
+        expect(page.get_by_text("Можно публиковать", exact=True)).to_be_visible()
+        page.get_by_role("button", name="Опубликовать", exact=True).click()
+        page.get_by_role("button", name="Снять с публикации").click()
+        expect(page.get_by_text("Снято с публикации", exact=True)).to_be_visible()
+        page.get_by_role("link", name="Очередь проверки").click()
+        expect(page.get_by_role("combobox", name="Готовность")).to_have_value("blocked")
+        page.get_by_role("combobox", name="Готовность").select_option("ready")
+        page.get_by_role("combobox", name="Статус").select_option("withdrawn")
+        expect(link).to_be_visible()
+        self.assertNotIn(f"{BASE}/catalogs/{card_id}", requests)
+        self.assertNotIn(f"{BASE}{API}/{other}", requests)
+        page.get_by_role("link", name="Исправить", exact=True).click()
+        expect(page.get_by_role("combobox", name="Тип", exact=True)).to_have_value("Семинар")
+        expect(page.get_by_role("checkbox", name="Learning")).to_be_checked()
+        expect(page.get_by_role("checkbox", name="Дополнительный трек 1")).to_be_checked()
+
+    def test_review_late_reply_after_revocation(self):
+        ctx = self.context("editor")
+        private = "SYN-UNPUBLISHED-38"
+        self.create(ctx.request, INTERNAL | {"title": private})
+        page = ctx.new_page()
+        page.goto("/catalogs/review")
+        expect(page.get_by_text(private)).to_be_visible()
+        endpoint = BASE + API + "/review"
+        held = []
+
+        def hold(route):
+            held.append((route, route.fetch()))
+            page.evaluate("window.reviewHeld = true")
+
+        page.route(endpoint, hold, times=1)
+        with page.expect_request(endpoint):
+            page.get_by_role("button", name="Обновить").click()
+        page.wait_for_function("window.reviewHeld === true")
+        route, response = held[0]
+        self.assertIn(private, response.text())
+        profile = ctx.request.get("/api/me").json()["id"]
+
+        def restore():
+            with self.db.begin() as conn:
+                conn.execute(text("INSERT INTO hub.catalog_editors VALUES (:id) ON CONFLICT DO NOTHING"),
+                             {"id": profile})
+        self.addCleanup(restore)
+        with self.db.begin() as conn:
+            conn.execute(text("DELETE FROM hub.catalog_editors WHERE profile_id = :id"), {"id": profile})
+        page.evaluate("window.dispatchEvent(new Event('focus'))")
+        expect(page.get_by_text("Очередь недоступна")).to_be_visible()
+        route.fulfill(response=response)
+        page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+        expect(page.get_by_text(private)).to_have_count(0)
+        expect(page.get_by_text("Очередь недоступна")).to_be_visible()
+
+    def test_review_concurrent_edit_and_publication(self):
+        ctx = self.context("editor")
+        card = self.create(ctx.request, INTERNAL)
+        cookie = ctx.cookies()[0]
+        headers = EDIT | {"Content-Type": "application/json", "Cookie": f"{cookie['name']}={cookie['value']}"}
+
+        def put(suffix, fields):
+            request = Request(f"{BASE}{API}/{card}{suffix}?version=1", method="PUT", headers=headers,
+                              data=json.dumps(fields).encode())
+            try:
+                with urlopen(request, timeout=20) as reply:
+                    return reply.status
+            except HTTPError as exc:
+                return exc.code
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            with self.db.begin() as lock, self.db.connect() as observer:
+                lock.execute(text("LOCK TABLE hub.catalog_cards IN EXCLUSIVE MODE"))
+                pid = lock.scalar(text("SELECT pg_backend_pid()"))
+                first = pool.submit(put, "", EXTERNAL)
+                second = pool.submit(put, "/publication", {"published": True})
+                deadline = time.monotonic() + 10
+                while observer.scalar(text("""
+                    SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()
+                        AND usename = 'fttc_app' AND :pid = ANY(pg_blocking_pids(pid))
+                """), {"pid": pid}) < 2:
+                    observer.commit()
+                    if time.monotonic() >= deadline:
+                        self.fail("Оба запроса должны одновременно ожидать разблокировки")
+                    time.sleep(.03)
+            self.assertCountEqual([first.result(), second.result()], [200, 409])
+        result = ctx.request.get(f"{API}/{card}").json()
+        self.assertEqual(result["version"], 2)
+        self.assertIn((result["published"], result["title"]), [(True, INTERNAL["title"]), (False, EXTERNAL["title"])])
+        with self.db.connect() as conn:
+            self.assertEqual(conn.scalar(text("""
+                SELECT count(*) FROM hub.catalog_revisions WHERE card_id = :id
+            """), {"id": card}), 2)
+
+    def test_review_slow_save_and_failed_reread(self):
+        ctx = self.context("editor")
+        card = self.create(ctx.request, INTERNAL | {"source_url": None})
+        page = ctx.new_page()
+        page.goto("/catalogs/review?state=obsolete")
+        expect(page.get_by_role("combobox", name="Статус")).to_have_value("")
+        page.get_by_role("link", name=INTERNAL["title"]).click()
+        page.get_by_role("button", name="Редактировать").click()
+        page.get_by_label("Ссылка на источник").fill(INTERNAL["source_url"])
+        page.locator('[name="registration_until"]').fill("2030-03-12")
+        endpoint = f"{BASE}{API}/{card}"
+        held = []
+        page.route(endpoint + "?version=1", lambda r: held.append(r), times=1)
+        page.route(endpoint, lambda r: r.fulfill(status=503, json={"detail": "SYN-503"}), times=1)
+        with page.expect_request(endpoint + "?version=1"):
+            page.get_by_role("button", name="Сохранить изменения").click()
+        expect(page.get_by_label("Название", exact=True)).to_be_disabled()
+        expect(page.get_by_role("checkbox", name="Learning")).to_be_disabled()
+        held[0].continue_()
+        expect(page.get_by_role("alert")).to_contain_text("SYN-503")
+        expect(page.locator('time[datetime="2030-03-12"]')).to_be_visible()
+        expect(page.get_by_text("Добавьте ссылку на источник")).to_have_count(0)
+        publish = page.get_by_role("button", name="Опубликовать", exact=True)
+        expect(publish).to_be_disabled()
+        page.get_by_role("button", name="Повторить запрос").click()
+        expect(page.get_by_text("Можно публиковать", exact=True)).to_be_visible()
+        publish.click()
+        withdraw = page.get_by_role("button", name="Снять с публикации")
+        expect(withdraw).to_be_enabled()
+        page.route(endpoint, lambda r: r.fulfill(status=503, json={"detail": "SYN-503"}), times=1)
+        withdraw.click()
+        expect(page.get_by_role("alert")).to_contain_text("SYN-503")
+        expect(page.get_by_text("Опубликовано", exact=True)).to_have_count(0)
+        expect(publish).to_be_disabled()
+        page.get_by_role("button", name="Повторить запрос").click()
+        expect(page.get_by_text("Снято с публикации", exact=True)).to_be_visible()
+        expect(publish).to_be_enabled()
+
+        # An earlier withdrawal broadcast must not hide a newer publication
+        # even if the subsequent authoritative read fails.
+        publish.click()
+        expect(withdraw).to_be_enabled()
+        expect(page.get_by_text("Версия 5", exact=False)).to_be_visible()
+        page.route(endpoint, lambda r: r.fulfill(status=503, json={"detail": "SYN-503"}), times=1)
+        page.evaluate("""id => {
+            const channel = new BroadcastChannel('fttc-catalog');
+            channel.postMessage({id, update: 'withdrawn', version: 4});
+            channel.close();
+        }""", card)
+        expect(page.get_by_role("alert")).to_contain_text("SYN-503")
+        expect(withdraw).to_be_enabled()
+        expect(page.get_by_text("Опубликовано", exact=True)).to_be_visible()

@@ -25,6 +25,15 @@ def seed_profiles(connection):
             ON CONFLICT (provider, subject) DO NOTHING
         """), {"subject": subject, "name": name, "roles": roles})
 
+    # The fixture is also used when preparing data before upgrading to 0018.
+    if connection.scalar(text("SELECT to_regclass('taxonomy.editors') IS NULL")):
+        return
+    connection.execute(text("""
+        INSERT INTO taxonomy.editors (profile_id)
+        SELECT id FROM hub.profiles WHERE provider = 'local-synthetic' AND subject = 'admin'
+        ON CONFLICT DO NOTHING
+    """))
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Подготовка синтетических пользователей")
@@ -39,8 +48,8 @@ def main() -> None:
     engine = create_engine(database_url("fttc_migrator"), hide_parameters=True)
     try:
         with engine.begin() as connection:
-            if args.sample_catalogs and connection.scalar(text("SELECT current_database()")) != "fttc_test":
-                parser.error("Примеры каталогов предназначены для отдельной БД fttc_test")
+            if connection.scalar(text("SELECT current_database()")) != "fttc_test":
+                parser.error("Тестовые профили предназначены для отдельной БД fttc_test")
             seed_profiles(connection)
             if args.sample_catalogs:
                 connection.execute(text("""

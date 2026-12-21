@@ -1,0 +1,80 @@
+/* Use the same column starts for the counters, their details and both annual tables. */
+#plan-detail, .meeting-workspace {
+  --activity-width: 37%;
+  --source-width: 15%;
+  --deadline-width: 20%;
+  --cell-inset: 16px;
+}
+.track-summary {
+  margin-top: 16px; border-radius: 12px; overflow: hidden; overflow-wrap: anywhere;
+  font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.track-summary > * + *, .track-summary li { border-top: 1px solid var(--line); }
+.track-summary summary, .track-empty, .track-summary li {
+  position: relative; display: grid;
+  grid-template-columns: var(--activity-width) var(--source-width) var(--deadline-width) 1fr;
+  padding-block: 14px;
+}
+.track-summary summary, .track-empty { align-items: center; background: #f5f8fe; }
+.track-summary summary { cursor: pointer; }
+.track-summary summary::-webkit-details-marker { display: none; }
+.track-summary summary:hover { background: #edf3ff; }
+.track-summary summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.track-summary summary > span, .track-empty > span, .track-summary li > * { padding-inline: var(--cell-inset); }
+.track-summary summary > span, .track-empty > span {
+  display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #52617c;
+}
+.track-summary svg { position: absolute; right: var(--cell-inset); color: var(--accent); }
+.track-summary details[open] svg { transform: rotate(180deg); }
+.track-name b { font-size: 16px; color: #182743; }
+.track-name small { font-size: 13px; }
+.track-summary strong { font-size: 18px; color: #182743; }
+.track-summary .track-done strong { color: #087450; }
+.track-empty { background: #f8f9fc; }
+.track-empty span strong { color: #64748b; }
+.track-summary ul { padding: 0; margin: 0; list-style: none; }
+.track-summary time, .track-summary li > span:nth-child(2) { color: #52617c; }
+.track-result { white-space: pre-wrap; }
+
+.plan-table, .meeting-table {
+  width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 14px; line-height: 20px;
+}
+:is(.plan-table, .meeting-table) :is(td, th) {
+  padding: 16px var(--cell-inset); text-align: left; overflow-wrap: anywhere; vertical-align: top;
+}
+:is(.plan-table, .meeting-table) thead th {
+  background: #f5f7fb; color: #51607a; font-weight: 600; font-size: 13px; padding-block: 12px;
+}
+:is(.plan-table, .meeting-table) thead th:first-child { width: var(--activity-width); border-radius: 8px 0 0 8px; }
+:is(.plan-table, .meeting-table) thead th:nth-child(2) { width: var(--source-width); }
+:is(.plan-table, .meeting-table) thead th:nth-child(3) { width: var(--deadline-width); }
+:is(.plan-table, .meeting-table) thead th:last-child { border-radius: 0 8px 8px 0; }
+:is(.plan-table, .meeting-table) tbody tr + tr { border-top: 1px solid var(--line); }
+
+@media (min-width: 851px) and (max-width: 1140px) {
+  #plan-detail, .meeting-workspace { --cell-inset: 10px; --deadline-width: 21%; }
+}
+@media (max-width: 850px) {
+  .track-summary summary, .track-empty, .track-summary li, :is(.plan-table, .meeting-table) tbody tr {
+    display: grid; grid-template-columns: .72fr 1fr 1fr; gap: 6px; padding: 14px;
+  }
+  .track-summary summary, .track-empty {
+    row-gap: 12px; align-items: stretch;
+  }
+  .track-summary summary > span, .track-empty > span {
+    padding: 0; font-size: 12px; line-height: 18px; justify-content: space-between;
+  }
+  .track-name { grid-column: 1 / -1; margin-right: 24px; }
+  .track-summary svg { top: 14px; right: 14px; }
+  .track-summary li time, :is(.plan-table, .meeting-table) td:nth-child(3) { grid-column: 2 / -1; }
+  .track-summary li > *, :is(.plan-table, .meeting-table) :is(th, td) { padding: 0; }
+  .track-summary li b, .track-summary li > :last-child,
+  :is(.plan-table, .meeting-table) :is(th, td:last-child) { grid-column: 1 / -1; }
+  .track-summary time, .track-summary li > span:nth-child(2),
+  :is(.plan-table, .meeting-table) td:not(:last-child) { font-size: 13px; color: #52617c; }
+  :is(.plan-table, .meeting-table) thead {
+    position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden;
+  }
+  .plan-table, .meeting-table, :is(.plan-table, .meeting-table) tbody { display: block; }
+}
