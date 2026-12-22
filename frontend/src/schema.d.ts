@@ -2047,6 +2047,12 @@ export interface components {
              * @default
              */
             q: string;
+            /**
+             * Sort
+             * @default date
+             * @enum {string}
+             */
+            sort: "date" | "relevance" | "title";
             /** Kind */
             kind?: ("internal" | "external") | null;
             /**
