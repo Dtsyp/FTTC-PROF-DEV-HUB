@@ -37,7 +37,7 @@ export function useCatalogList(params: SearchParams, valid: boolean) {
   }, [params.q]);
 
   const filtered = params.q || params.kind || params.dates || params.starts_on || params.ends_on
-    || params.types?.length || params.tracks?.length || params.favorites;
+    || params.types?.length || params.tracks?.length || params.favorites || (params.sort && params.sort !== 'date');
   // Switch keys immediately so even a response during the debounce belongs to the old query.
   const list = useQuery({
     queryKey: [...listKey, params],
