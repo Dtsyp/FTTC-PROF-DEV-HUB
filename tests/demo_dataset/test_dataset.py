@@ -248,6 +248,16 @@ class DatabaseChecks(unittest.TestCase):
             for name in reversed(TABLES):
                 table = definitions[name]
                 if name == 'hub.profiles' and test_created_catalog_ids:
+                    conn.execute(text('DELETE FROM hub.participation_marks WHERE participation_id IN '
+                        '(SELECT id FROM hub.catalog_participations WHERE card_id = ANY(:ids))'),
+                        {'ids':list(test_created_catalog_ids)})
+                    conn.execute(text('DELETE FROM hub.planning_changes WHERE participation_id IN '
+                        '(SELECT id FROM hub.catalog_participations WHERE card_id = ANY(:ids))'),
+                        {'ids':list(test_created_catalog_ids)})
+                    conn.execute(text('DELETE FROM hub.catalog_participations WHERE card_id = ANY(:ids)'),
+                        {'ids':list(test_created_catalog_ids)})
+                    conn.execute(text('DELETE FROM hub.catalog_favorites WHERE card_id = ANY(:ids)'),
+                        {'ids':list(test_created_catalog_ids)})
                     conn.execute(text('DELETE FROM hub.catalog_decisions WHERE card_id = ANY(:ids)'),
                         {'ids':list(test_created_catalog_ids)})
                     conn.execute(text('DELETE FROM hub.catalog_revisions WHERE card_id = ANY(:ids)'),
