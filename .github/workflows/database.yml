@@ -97,6 +97,10 @@ jobs:
             echo "::endgroup::"
           done
           exit "$failed"
+      - name: Test full synthetic dataset load against disposable PostgreSQL
+        env:
+          FTTC_DATASET_TESTS: '1'
+        run: python -m unittest discover -s tests/demo_dataset -v
       - name: Remove disposable cluster
         if: always()
         run: docker compose down -v

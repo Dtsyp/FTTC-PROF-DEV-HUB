@@ -1,9 +1,9 @@
 {
   "format": "fttc-synthetic-v1",
-  "schema_revision": "0024_annual_choices",
+  "schema_revision": "0025_demo_dataset_imports",
   "base_commit": "c1081ba",
   "source_structure": {
-    "url": "https://docs.google.com/spreadsheets/d/1mB3Fgs2szvi0qsl5O6zlCgFwT5H9c5xTAJKMoJDt2jY/edit?gid=1271840415",
+    "name": "Таблица FLTC (сверены только заголовки)",
     "checked_on": "2026-12-21",
     "scope": "Only header structure; no teacher records copied",
     "headers": [
@@ -178,6 +178,26 @@
         "active": true
       },
       {
+        "id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "provider": "local-synthetic",
+        "subject": "teacher-heavy",
+        "display_name": "Преподаватель Р",
+        "roles": [
+          "teacher"
+        ],
+        "active": true
+      },
+      {
+        "id": "2844c31f-6859-5c50-bcb8-a4f816ff535c",
+        "provider": "local-synthetic",
+        "subject": "teacher-empty",
+        "display_name": "Преподаватель С",
+        "roles": [
+          "teacher"
+        ],
+        "active": true
+      },
+      {
         "id": "db4b621b-89c7-5888-ab52-5b76d0cc01c4",
         "provider": "local-synthetic",
         "subject": "supervisor-a",
@@ -230,6 +250,10 @@
       }
     ],
     "hub.supervision": [
+      {
+        "employee_id": "2844c31f-6859-5c50-bcb8-a4f816ff535c",
+        "supervisor_id": "a2d09f0c-28cd-5486-9d95-57cf2897ec92"
+      },
       {
         "employee_id": "2ccc9609-080c-58d8-b7b7-7e26ad080eda",
         "supervisor_id": "db4b621b-89c7-5888-ab52-5b76d0cc01c4"
@@ -289,6 +313,10 @@
       {
         "employee_id": "38ba8066-42f9-5e97-9f2f-2920f06cc7b6",
         "supervisor_id": "9d5254cd-d319-5bd8-8a21-bb16b5151fe6"
+      },
+      {
+        "employee_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "supervisor_id": "db4b621b-89c7-5888-ab52-5b76d0cc01c4"
       }
     ],
     "hub.catalog_editors": [
@@ -616,9 +644,28 @@
         "staffing": "Наставник; автор материалов; координатор",
         "section": "Методические материалы",
         "author": "f55ba425-e65e-54df-b2f0-6c98da4a3ce4"
+      },
+      {
+        "category": "fostering",
+        "code": "syn-task-16",
+        "version": 1,
+        "name": "Провести мастерскую по академической добросовестности (SYN-16)",
+        "active": true,
+        "year": 2026,
+        "capacity": 3,
+        "description": "Ожидаемый результат: памятка по цитированию, шесть учебных примеров и форма самопроверки. Все примеры и материалы — синтетические.",
+        "staffing": "Автор памятки; ведущий мастерской; рецензент примеров",
+        "section": "Учебные события",
+        "author": "f55ba425-e65e-54df-b2f0-6c98da4a3ce4"
       }
     ],
     "hub.plans": [
+      {
+        "id": "8a21e683-1fa2-5cf8-9cec-d9610fb7437c",
+        "owner_id": "db4b621b-89c7-5888-ab52-5b76d0cc01c4",
+        "start_year": 2026,
+        "goal": "Проверить программу мастерской по академической добросовестности"
+      },
       {
         "id": "dbbb6fbd-57ea-50d9-8d08-f4cc6e7e6852",
         "owner_id": "2ccc9609-080c-58d8-b7b7-7e26ad080eda",
@@ -768,9 +815,25 @@
         "owner_id": "38ba8066-42f9-5e97-9f2f-2920f06cc7b6",
         "start_year": 2026,
         "goal": "Составить программу трёх методических встреч для начинающего преподавателя"
+      },
+      {
+        "id": "c93f4fd9-24c7-52b5-801b-61f8857d61c6",
+        "owner_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "start_year": 2026,
+        "goal": "Подготовить разбор способов цитирования и проверки источников"
+      },
+      {
+        "id": "bf03cced-b570-519f-900c-fc4fc638fe68",
+        "owner_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "start_year": 2027,
+        "goal": "Развить результат предыдущего года: памятка по цитированию, шесть учебных примеров и форма самопроверки"
       }
     ],
     "hub.plan_tracks": [
+      {
+        "plan_id": "8a21e683-1fa2-5cf8-9cec-d9610fb7437c",
+        "code": "extra_1"
+      },
       {
         "plan_id": "dbbb6fbd-57ea-50d9-8d08-f4cc6e7e6852",
         "code": "extra_1"
@@ -978,9 +1041,39 @@
       {
         "plan_id": "014bb92c-628a-534a-bb08-97f30d45f6df",
         "code": "extra_1"
+      },
+      {
+        "plan_id": "c93f4fd9-24c7-52b5-801b-61f8857d61c6",
+        "code": "extra_1"
+      },
+      {
+        "plan_id": "c93f4fd9-24c7-52b5-801b-61f8857d61c6",
+        "code": "extra_2"
+      },
+      {
+        "plan_id": "bf03cced-b570-519f-900c-fc4fc638fe68",
+        "code": "extra_1"
+      },
+      {
+        "plan_id": "bf03cced-b570-519f-900c-fc4fc638fe68",
+        "code": "extra_2"
       }
     ],
     "taxonomy.annual_details": [
+      {
+        "plan_id": "8a21e683-1fa2-5cf8-9cec-d9610fb7437c",
+        "version": 1,
+        "author": "db4b621b-89c7-5888-ab52-5b76d0cc01c4",
+        "data": {
+          "signed": false,
+          "choices": [],
+          "january": "",
+          "june": "",
+          "schedule": "",
+          "other": "",
+          "comment": ""
+        }
+      },
       {
         "plan_id": "dbbb6fbd-57ea-50d9-8d08-f4cc6e7e6852",
         "version": 1,
@@ -991,11 +1084,6 @@
             {
               "category": "fostering",
               "code": "syn-task-01",
-              "version": 1
-            },
-            {
-              "category": "fostering",
-              "code": "syn-task-14",
               "version": 1
             },
             {
@@ -1026,11 +1114,6 @@
             {
               "category": "autumn",
               "code": "syn-autumn-01",
-              "version": 1
-            },
-            {
-              "category": "fostering",
-              "code": "syn-task-15",
               "version": 1
             }
           ],
@@ -1392,7 +1475,7 @@
           "january": "Практикум «Критическое мышление»: разобрать примеры и согласовать критерии",
           "june": "",
           "schedule": "Март: примеры; май: разбор; июнь: памятка",
-          "other": "Обменяться материалами с командой «Обратная связь»",
+          "other": "Обменяться материалами с командой «Академическая добросовестность»",
           "comment": ""
         }
       },
@@ -1447,8 +1530,38 @@
           "january": "",
           "june": "",
           "schedule": "Март–май: три встречи; июнь: итоговая рефлексия",
-          "other": "Обменяться материалами с командой «Проектное обучение»",
+          "other": "Обменяться материалами с командой «Оценивание устной речи»",
           "comment": "Нужна рецензия на критерии проверки"
+        }
+      },
+      {
+        "plan_id": "c93f4fd9-24c7-52b5-801b-61f8857d61c6",
+        "version": 1,
+        "author": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "data": {
+          "signed": null,
+          "choices": [
+            {
+              "category": "fostering",
+              "code": "syn-task-16",
+              "version": 1
+            },
+            {
+              "category": "fostering",
+              "code": "syn-task-14",
+              "version": 1
+            },
+            {
+              "category": "fostering",
+              "code": "syn-task-15",
+              "version": 1
+            }
+          ],
+          "january": "Практикум «Академическая добросовестность»: разобрать примеры и согласовать критерии",
+          "june": "",
+          "schedule": "",
+          "other": "",
+          "comment": ""
         }
       }
     ],
@@ -1630,7 +1743,7 @@
         "actor_id": "9d5254cd-d319-5bd8-8a21-bb16b5151fe6"
       },
       {
-        "plan_id": "dbbb6fbd-57ea-50d9-8d08-f4cc6e7e6852",
+        "plan_id": "c93f4fd9-24c7-52b5-801b-61f8857d61c6",
         "code": "syn-task-14",
         "task_version": 1,
         "revision": 1,
@@ -1638,6 +1751,14 @@
         "actor_id": "db4b621b-89c7-5888-ab52-5b76d0cc01c4"
       },
       {
+        "plan_id": "c93f4fd9-24c7-52b5-801b-61f8857d61c6",
+        "code": "syn-task-15",
+        "task_version": 1,
+        "revision": 1,
+        "status": "approved",
+        "actor_id": "db4b621b-89c7-5888-ab52-5b76d0cc01c4"
+      },
+      {
         "plan_id": "dbbb6fbd-57ea-50d9-8d08-f4cc6e7e6852",
         "code": "syn-task-15",
         "task_version": 1,
@@ -1646,15 +1767,24 @@
         "actor_id": "db4b621b-89c7-5888-ab52-5b76d0cc01c4"
       },
       {
-        "plan_id": "8e65883b-819d-5fa4-a2e7-e692647e21cf",
-        "code": "syn-task-15",
+        "plan_id": "c93f4fd9-24c7-52b5-801b-61f8857d61c6",
+        "code": "syn-task-16",
         "task_version": 1,
         "revision": 1,
-        "status": "approved",
-        "actor_id": "a2d09f0c-28cd-5486-9d95-57cf2897ec92"
+        "status": "declined",
+        "actor_id": "db4b621b-89c7-5888-ab52-5b76d0cc01c4"
       }
     ],
     "hub.plan_activities": [
+      {
+        "id": "ef599671-9eee-5bb3-94b5-ac344614a3ec",
+        "plan_id": "8a21e683-1fa2-5cf8-9cec-d9610fb7437c",
+        "track": "learning",
+        "kind": "training",
+        "title": "Проверить учебный маршрут наставника (SYN-LEAD-01)",
+        "due_date": "2027-03-15",
+        "description": "Сверить этапы и критерии готовности маршрута."
+      },
       {
         "id": "5d45d6ab-2931-5f4b-8fe4-d252b36184f9",
         "plan_id": "dbbb6fbd-57ea-50d9-8d08-f4cc6e7e6852",
@@ -2014,6 +2144,226 @@
         "due_date": "2027-04-22",
         "description": "Разработать и проверить: девять заданий к синтетическому тексту и ключи проверки.",
         "result": null
+      },
+      {
+        "id": "110274eb-3401-5add-b239-39144ccbaeda",
+        "plan_id": "c93f4fd9-24c7-52b5-801b-61f8857d61c6",
+        "track": "extra_1",
+        "kind": "training",
+        "title": "Дополнительная учебная задача 01: Академическая добросовестность (SYN-LOAD-01)",
+        "due_date": "2027-01-20",
+        "description": "Проверить этап 1: памятка по цитированию, шесть учебных примеров и форма самопроверки.",
+        "result": "Синтетический результат этапа 1: памятка по цитированию, шесть учебных примеров и форма самопроверки."
+      },
+      {
+        "id": "c7cf382c-9c1d-54c7-9971-7d9544a7b423",
+        "plan_id": "c93f4fd9-24c7-52b5-801b-61f8857d61c6",
+        "track": "learning",
+        "kind": "event",
+        "title": "Дополнительная учебная задача 02: Академическая добросовестность (SYN-LOAD-02)",
+        "due_date": "2027-01-29",
+        "description": "Проверить этап 2: памятка по цитированию, шесть учебных примеров и форма самопроверки.",
+        "result": null
+      },
+      {
+        "id": "3c70c8d8-192e-5cd7-8b45-97e61ff9e00f",
+        "plan_id": "c93f4fd9-24c7-52b5-801b-61f8857d61c6",
+        "track": "learning",
+        "kind": "project",
+        "title": "Дополнительная учебная задача 03: Академическая добросовестность (SYN-LOAD-03)",
+        "due_date": "2027-02-07",
+        "description": "Проверить этап 3: памятка по цитированию, шесть учебных примеров и форма самопроверки.",
+        "result": null
+      },
+      {
+        "id": "e139bf00-35aa-5140-95a7-bef49cb316c4",
+        "plan_id": "c93f4fd9-24c7-52b5-801b-61f8857d61c6",
+        "track": "learning",
+        "kind": "training",
+        "title": "Дополнительная учебная задача 04: Академическая добросовестность (SYN-LOAD-04)",
+        "due_date": "2027-02-16",
+        "description": "Проверить этап 4: памятка по цитированию, шесть учебных примеров и форма самопроверки.",
+        "result": "Синтетический результат этапа 4: памятка по цитированию, шесть учебных примеров и форма самопроверки."
+      },
+      {
+        "id": "dc245a20-9528-5214-8ff4-5fcf74abe6f9",
+        "plan_id": "c93f4fd9-24c7-52b5-801b-61f8857d61c6",
+        "track": "extra_1",
+        "kind": "event",
+        "title": "Дополнительная учебная задача 05: Академическая добросовестность (SYN-LOAD-05)",
+        "due_date": "2027-02-25",
+        "description": "Проверить этап 5: памятка по цитированию, шесть учебных примеров и форма самопроверки.",
+        "result": null
+      },
+      {
+        "id": "6f9511d4-6427-55d1-9dcf-192cdc564b77",
+        "plan_id": "c93f4fd9-24c7-52b5-801b-61f8857d61c6",
+        "track": "learning",
+        "kind": "project",
+        "title": "Дополнительная учебная задача 06: Академическая добросовестность (SYN-LOAD-06)",
+        "due_date": "2027-03-06",
+        "description": "Проверить этап 6: памятка по цитированию, шесть учебных примеров и форма самопроверки.",
+        "result": null
+      },
+      {
+        "id": "374860c1-7717-50f2-ba35-6f3daed68589",
+        "plan_id": "c93f4fd9-24c7-52b5-801b-61f8857d61c6",
+        "track": "learning",
+        "kind": "training",
+        "title": "Дополнительная учебная задача 07: Академическая добросовестность (SYN-LOAD-07)",
+        "due_date": "2027-03-15",
+        "description": "Проверить этап 7: памятка по цитированию, шесть учебных примеров и форма самопроверки.",
+        "result": "Синтетический результат этапа 7: памятка по цитированию, шесть учебных примеров и форма самопроверки."
+      },
+      {
+        "id": "a3e69c2a-5dee-57d6-bd45-85a8372a748e",
+        "plan_id": "c93f4fd9-24c7-52b5-801b-61f8857d61c6",
+        "track": "learning",
+        "kind": "event",
+        "title": "Дополнительная учебная задача 08: Академическая добросовестность (SYN-LOAD-08)",
+        "due_date": "2027-03-24",
+        "description": "Проверить этап 8: памятка по цитированию, шесть учебных примеров и форма самопроверки.",
+        "result": null
+      },
+      {
+        "id": "dc337199-d097-5b1d-864a-2aca4e3682eb",
+        "plan_id": "c93f4fd9-24c7-52b5-801b-61f8857d61c6",
+        "track": "extra_1",
+        "kind": "project",
+        "title": "Дополнительная учебная задача 09: Академическая добросовестность (SYN-LOAD-09)",
+        "due_date": "2027-04-02",
+        "description": "Проверить этап 9: памятка по цитированию, шесть учебных примеров и форма самопроверки.",
+        "result": null
+      },
+      {
+        "id": "4e0178cc-639d-5edc-a23d-7c11abd0ca74",
+        "plan_id": "c93f4fd9-24c7-52b5-801b-61f8857d61c6",
+        "track": "learning",
+        "kind": "training",
+        "title": "Дополнительная учебная задача 10: Академическая добросовестность (SYN-LOAD-10)",
+        "due_date": "2027-04-11",
+        "description": "Проверить этап 10: памятка по цитированию, шесть учебных примеров и форма самопроверки.",
+        "result": "Синтетический результат этапа 10: памятка по цитированию, шесть учебных примеров и форма самопроверки."
+      },
+      {
+        "id": "8a356584-a0c2-5f0a-bd39-1d3dfcbe42c2",
+        "plan_id": "c93f4fd9-24c7-52b5-801b-61f8857d61c6",
+        "track": "learning",
+        "kind": "event",
+        "title": "Дополнительная учебная задача 11: Академическая добросовестность (SYN-LOAD-11)",
+        "due_date": "2027-04-20",
+        "description": "Проверить этап 11: памятка по цитированию, шесть учебных примеров и форма самопроверки.",
+        "result": null
+      },
+      {
+        "id": "cb0de66c-4457-5690-9645-feebd3cf3503",
+        "plan_id": "c93f4fd9-24c7-52b5-801b-61f8857d61c6",
+        "track": "learning",
+        "kind": "project",
+        "title": "Дополнительная учебная задача 12: Академическая добросовестность (SYN-LOAD-12)",
+        "due_date": "2027-04-29",
+        "description": "Проверить этап 12: памятка по цитированию, шесть учебных примеров и форма самопроверки.",
+        "result": null
+      },
+      {
+        "id": "2d2aab6e-73fb-5661-b524-114407329eb2",
+        "plan_id": "c93f4fd9-24c7-52b5-801b-61f8857d61c6",
+        "track": "extra_1",
+        "kind": "training",
+        "title": "Дополнительная учебная задача 13: Академическая добросовестность (SYN-LOAD-13)",
+        "due_date": "2027-05-08",
+        "description": "Проверить этап 13: памятка по цитированию, шесть учебных примеров и форма самопроверки.",
+        "result": "Синтетический результат этапа 13: памятка по цитированию, шесть учебных примеров и форма самопроверки."
+      },
+      {
+        "id": "9e0196c5-e7de-5555-96cc-7107a3842a1d",
+        "plan_id": "c93f4fd9-24c7-52b5-801b-61f8857d61c6",
+        "track": "learning",
+        "kind": "event",
+        "title": "Дополнительная учебная задача 14: Академическая добросовестность (SYN-LOAD-14)",
+        "due_date": "2027-05-17",
+        "description": "Проверить этап 14: памятка по цитированию, шесть учебных примеров и форма самопроверки.",
+        "result": null
+      },
+      {
+        "id": "572a2cbe-b240-5476-93a1-cc6afab8b72a",
+        "plan_id": "c93f4fd9-24c7-52b5-801b-61f8857d61c6",
+        "track": "learning",
+        "kind": "project",
+        "title": "Дополнительная учебная задача 15: Академическая добросовестность (SYN-LOAD-15)",
+        "due_date": "2027-05-26",
+        "description": "Проверить этап 15: памятка по цитированию, шесть учебных примеров и форма самопроверки.",
+        "result": null
+      },
+      {
+        "id": "1f55d9e2-e8f4-5146-8d88-3b54c6c9db27",
+        "plan_id": "c93f4fd9-24c7-52b5-801b-61f8857d61c6",
+        "track": "learning",
+        "kind": "training",
+        "title": "Дополнительная учебная задача 16: Академическая добросовестность (SYN-LOAD-16)",
+        "due_date": "2027-06-04",
+        "description": "Проверить этап 16: памятка по цитированию, шесть учебных примеров и форма самопроверки.",
+        "result": "Синтетический результат этапа 16: памятка по цитированию, шесть учебных примеров и форма самопроверки."
+      },
+      {
+        "id": "2a565397-5d07-5538-8ba8-bcacfc86065d",
+        "plan_id": "c93f4fd9-24c7-52b5-801b-61f8857d61c6",
+        "track": "extra_1",
+        "kind": "event",
+        "title": "Дополнительная учебная задача 17: Академическая добросовестность (SYN-LOAD-17)",
+        "due_date": "2027-06-13",
+        "description": "Проверить этап 17: памятка по цитированию, шесть учебных примеров и форма самопроверки.",
+        "result": null
+      },
+      {
+        "id": "188d637c-6048-5429-a32f-450530556497",
+        "plan_id": "c93f4fd9-24c7-52b5-801b-61f8857d61c6",
+        "track": "learning",
+        "kind": "project",
+        "title": "Дополнительная учебная задача 18: Академическая добросовестность (SYN-LOAD-18)",
+        "due_date": "2027-06-22",
+        "description": "Проверить этап 18: памятка по цитированию, шесть учебных примеров и форма самопроверки.",
+        "result": null
+      },
+      {
+        "id": "ce1fd452-6156-53d1-bdb0-bdadc0be6dda",
+        "plan_id": "c93f4fd9-24c7-52b5-801b-61f8857d61c6",
+        "track": "learning",
+        "kind": "training",
+        "title": "Дополнительная учебная задача 19: Академическая добросовестность (SYN-LOAD-19)",
+        "due_date": "2027-07-01",
+        "description": "Проверить этап 19: памятка по цитированию, шесть учебных примеров и форма самопроверки.",
+        "result": "Синтетический результат этапа 19: памятка по цитированию, шесть учебных примеров и форма самопроверки."
+      },
+      {
+        "id": "f1a0ccdd-dc41-5227-be46-52842beb4d61",
+        "plan_id": "c93f4fd9-24c7-52b5-801b-61f8857d61c6",
+        "track": "learning",
+        "kind": "event",
+        "title": "Дополнительная учебная задача 20: Академическая добросовестность (SYN-LOAD-20)",
+        "due_date": "2027-07-10",
+        "description": "Проверить этап 20: памятка по цитированию, шесть учебных примеров и форма самопроверки.",
+        "result": null
+      },
+      {
+        "id": "e07ca359-916a-58a7-b88a-de93d4c95455",
+        "plan_id": "c93f4fd9-24c7-52b5-801b-61f8857d61c6",
+        "track": "extra_1",
+        "kind": "project",
+        "title": "Дополнительная учебная задача 21: Академическая добросовестность (SYN-LOAD-21)",
+        "due_date": "2027-07-19",
+        "description": "Проверить этап 21: памятка по цитированию, шесть учебных примеров и форма самопроверки.",
+        "result": null
+      },
+      {
+        "id": "e17df93e-a4c0-586d-893c-b20798333172",
+        "plan_id": "c93f4fd9-24c7-52b5-801b-61f8857d61c6",
+        "track": "learning",
+        "kind": "training",
+        "title": "Дополнительная учебная задача 22: Академическая добросовестность (SYN-LOAD-22)",
+        "due_date": "2027-07-28",
+        "description": "Проверить этап 22: памятка по цитированию, шесть учебных примеров и форма самопроверки.",
+        "result": "Синтетический результат этапа 22: памятка по цитированию, шесть учебных примеров и форма самопроверки."
       }
     ],
     "hub.manual_achievements": [
@@ -2328,9 +2678,286 @@
         "organization": "Демонстрационный конкурс учебных разработок",
         "role": "Лауреат",
         "track": "learning"
+      },
+      {
+        "owner_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "id": "b98ec6b5-7b53-5268-8365-c7092c571d26",
+        "version": 1,
+        "request_id": "fa4e3957-6982-5fdf-80af-8286c573a209",
+        "kind": "publication",
+        "title": "Статья «Академическая добросовестность», запись 1 (SYN-LOAD-01)",
+        "starts_on": "2026-10-06",
+        "organization": "Тестовый сборник методических материалов",
+        "role": "Автор",
+        "track": "learning"
+      },
+      {
+        "owner_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "id": "f6420851-32ca-5038-85ff-27f83209bfc5",
+        "version": 1,
+        "request_id": "4d9c6635-9642-5b3c-8101-f314e210a01b",
+        "kind": "mentoring",
+        "title": "Программа наставничества «Академическая добросовестность», запись 2 (SYN-LOAD-02)",
+        "starts_on": "2026-10-05",
+        "organization": "Синтетическая методическая группа",
+        "role": "Наставник",
+        "track": "learning"
+      },
+      {
+        "owner_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "id": "c7a56ac7-4914-5ec5-975a-f6b97cbc1478",
+        "version": 1,
+        "request_id": "d3b1c401-095f-5a3d-883e-c9e60e6e3eae",
+        "kind": "methodology",
+        "title": "Методический комплект «Академическая добросовестность», запись 3 (SYN-LOAD-03)",
+        "starts_on": "2026-10-04",
+        "organization": "Учебная проектная мастерская",
+        "role": "Разработчик",
+        "track": "learning"
+      },
+      {
+        "owner_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "id": "8c1907ba-1653-52c1-be8b-f4454c74298e",
+        "version": 1,
+        "request_id": "714d107b-3edd-5489-8afb-d6e24b243fb4",
+        "kind": "training",
+        "title": "Пройденный учебный практикум «Академическая добросовестность», запись 4 (SYN-LOAD-04)",
+        "starts_on": "2026-10-03",
+        "organization": "Демонстрационная образовательная площадка",
+        "role": "Слушатель",
+        "track": "learning"
+      },
+      {
+        "owner_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "id": "1e22156e-5935-5c1f-8b11-47f5662a510e",
+        "version": 1,
+        "request_id": "a8860061-7bb9-5ea3-b393-aad606a3514c",
+        "kind": "event",
+        "title": "Выступление на учебной встрече «Академическая добросовестность», запись 5 (SYN-LOAD-05)",
+        "starts_on": "2026-10-02",
+        "organization": "Синтетический методический семинар",
+        "role": "Докладчик",
+        "track": "learning"
+      },
+      {
+        "owner_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "id": "2a90fad8-4b35-55c4-9a4e-def1798b1705",
+        "version": 1,
+        "request_id": "2c7f8ef2-5e44-5683-a9a8-e3667fcf6211",
+        "kind": "project",
+        "title": "Завершённый методический проект «Академическая добросовестность», запись 6 (SYN-LOAD-06)",
+        "starts_on": "2026-10-01",
+        "organization": "Учебная проектная команда",
+        "role": "Координатор",
+        "track": "learning"
+      },
+      {
+        "owner_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "id": "0962f571-8ea4-5561-ada3-7cae4f31b19c",
+        "version": 1,
+        "request_id": "ba5cdb09-1034-50d2-89aa-e23cc7dc10a9",
+        "kind": "grant",
+        "title": "Учебный грант на разработку материалов «Академическая добросовестность», запись 7 (SYN-LOAD-07)",
+        "starts_on": "2026-09-30",
+        "organization": "Синтетический конкурс методических инициатив",
+        "role": "Участник команды",
+        "track": "learning"
+      },
+      {
+        "owner_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "id": "a0dfa63c-29b7-584f-981c-0ad816e283b4",
+        "version": 1,
+        "request_id": "2df8b533-26cc-51ff-83f5-468e25ceaf58",
+        "kind": "award",
+        "title": "Диплом учебного конкурса «Академическая добросовестность», запись 8 (SYN-LOAD-08)",
+        "starts_on": "2026-09-29",
+        "organization": "Демонстрационный конкурс учебных разработок",
+        "role": "Лауреат",
+        "track": "learning"
+      },
+      {
+        "owner_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "id": "ba86ec5b-f742-5abb-bf7f-c7607997dcaa",
+        "version": 1,
+        "request_id": "aaf78326-dd3c-54a5-8ac3-dcb8817ee853",
+        "kind": "publication",
+        "title": "Статья «Академическая добросовестность», запись 9 (SYN-LOAD-09)",
+        "starts_on": "2026-09-28",
+        "organization": "Тестовый сборник методических материалов",
+        "role": "Автор",
+        "track": "learning"
+      },
+      {
+        "owner_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "id": "3f188f0c-29d9-5054-9036-9e3ad903ffec",
+        "version": 1,
+        "request_id": "ef837c31-4ef8-5112-bab3-cb53c2a5dd43",
+        "kind": "mentoring",
+        "title": "Программа наставничества «Академическая добросовестность», запись 10 (SYN-LOAD-10)",
+        "starts_on": "2026-09-27",
+        "organization": "Синтетическая методическая группа",
+        "role": "Наставник",
+        "track": "learning"
+      },
+      {
+        "owner_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "id": "4092220d-cdb2-5eea-95ab-8f9946c1d154",
+        "version": 1,
+        "request_id": "64382119-31a3-5e18-8381-d152e4928cd4",
+        "kind": "methodology",
+        "title": "Методический комплект «Академическая добросовестность», запись 11 (SYN-LOAD-11)",
+        "starts_on": "2026-09-26",
+        "organization": "Учебная проектная мастерская",
+        "role": "Разработчик",
+        "track": "learning"
+      },
+      {
+        "owner_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "id": "0215c420-42d3-5c8a-b9c1-f80812de3044",
+        "version": 1,
+        "request_id": "3cb1c3bc-c4f0-5347-a1cf-1eb73f55cdce",
+        "kind": "training",
+        "title": "Пройденный учебный практикум «Академическая добросовестность», запись 12 (SYN-LOAD-12)",
+        "starts_on": "2026-09-25",
+        "organization": "Демонстрационная образовательная площадка",
+        "role": "Слушатель",
+        "track": "learning"
+      },
+      {
+        "owner_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "id": "d1023c38-2227-5fab-9c85-8941cef1612b",
+        "version": 1,
+        "request_id": "aebd5dc7-d9b1-5ca6-92d2-5d4566462ebf",
+        "kind": "event",
+        "title": "Выступление на учебной встрече «Академическая добросовестность», запись 13 (SYN-LOAD-13)",
+        "starts_on": "2026-09-24",
+        "organization": "Синтетический методический семинар",
+        "role": "Докладчик",
+        "track": "learning"
+      },
+      {
+        "owner_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "id": "f7f2e1d3-efe8-509b-b926-f9dc72887b70",
+        "version": 1,
+        "request_id": "2418fde9-df12-5ef5-9e3f-76c02c304054",
+        "kind": "project",
+        "title": "Завершённый методический проект «Академическая добросовестность», запись 14 (SYN-LOAD-14)",
+        "starts_on": "2026-09-23",
+        "organization": "Учебная проектная команда",
+        "role": "Координатор",
+        "track": "learning"
+      },
+      {
+        "owner_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "id": "b268d90a-662a-5b93-8166-0b94b07eaa1a",
+        "version": 1,
+        "request_id": "4c3abd09-590d-5b11-9240-b1b71ea44fa5",
+        "kind": "grant",
+        "title": "Учебный грант на разработку материалов «Академическая добросовестность», запись 15 (SYN-LOAD-15)",
+        "starts_on": "2026-09-22",
+        "organization": "Синтетический конкурс методических инициатив",
+        "role": "Участник команды",
+        "track": "learning"
+      },
+      {
+        "owner_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "id": "ffa51de4-746a-58ff-ab8a-3d72acfe3651",
+        "version": 1,
+        "request_id": "a8b16a01-a8cf-5d5f-a60a-74a6686d265c",
+        "kind": "award",
+        "title": "Диплом учебного конкурса «Академическая добросовестность», запись 16 (SYN-LOAD-16)",
+        "starts_on": "2026-09-21",
+        "organization": "Демонстрационный конкурс учебных разработок",
+        "role": "Лауреат",
+        "track": "learning"
+      },
+      {
+        "owner_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "id": "1d90fae5-7488-517c-8aab-ed65be90f1ba",
+        "version": 1,
+        "request_id": "d4d6401c-d342-51b4-a854-59defbbf0d4b",
+        "kind": "publication",
+        "title": "Статья «Академическая добросовестность», запись 17 (SYN-LOAD-17)",
+        "starts_on": "2026-09-20",
+        "organization": "Тестовый сборник методических материалов",
+        "role": "Автор",
+        "track": "learning"
+      },
+      {
+        "owner_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "id": "021f6995-7865-5c8a-8fdc-d0a62ee25775",
+        "version": 1,
+        "request_id": "61a82f7b-f635-5e8c-801a-fdacb5bdc21f",
+        "kind": "mentoring",
+        "title": "Программа наставничества «Академическая добросовестность», запись 18 (SYN-LOAD-18)",
+        "starts_on": "2026-09-19",
+        "organization": "Синтетическая методическая группа",
+        "role": "Наставник",
+        "track": "learning"
+      },
+      {
+        "owner_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "id": "27bd58f4-d0eb-523e-9051-3c514c787fd0",
+        "version": 1,
+        "request_id": "9c060058-ebe8-5ff9-a00b-52feaa421538",
+        "kind": "methodology",
+        "title": "Методический комплект «Академическая добросовестность», запись 19 (SYN-LOAD-19)",
+        "starts_on": "2026-09-18",
+        "organization": "Учебная проектная мастерская",
+        "role": "Разработчик",
+        "track": "learning"
+      },
+      {
+        "owner_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "id": "b643a718-89ef-520e-a1d9-72e7f2e57bb5",
+        "version": 1,
+        "request_id": "84408430-7147-565d-87c8-0bc33831e397",
+        "kind": "training",
+        "title": "Пройденный учебный практикум «Академическая добросовестность», запись 20 (SYN-LOAD-20)",
+        "starts_on": "2026-09-17",
+        "organization": "Демонстрационная образовательная площадка",
+        "role": "Слушатель",
+        "track": "learning"
+      },
+      {
+        "owner_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "id": "ff2271d0-acd8-5174-a804-4e5eab1231fd",
+        "version": 1,
+        "request_id": "a2233808-d1f2-50ab-afad-9bcc5b61075d",
+        "kind": "event",
+        "title": "Выступление на учебной встрече «Академическая добросовестность», запись 21 (SYN-LOAD-21)",
+        "starts_on": "2026-09-16",
+        "organization": "Синтетический методический семинар",
+        "role": "Докладчик",
+        "track": "learning"
+      },
+      {
+        "owner_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "id": "e3d3b383-d899-5d95-9b51-48ddbb0d0014",
+        "version": 1,
+        "request_id": "bad91ee3-e8cf-5159-a5d3-7f5b052b640d",
+        "kind": "project",
+        "title": "Завершённый методический проект «Академическая добросовестность», запись 22 (SYN-LOAD-22)",
+        "starts_on": "2026-09-15",
+        "organization": "Учебная проектная команда",
+        "role": "Координатор",
+        "track": "learning"
       }
     ],
+    "hub.achievement_decisions": [],
     "hub.colleague_profiles": [
+      {
+        "id": "2844c31f-6859-5c50-bcb8-a4f816ff535c",
+        "visible": false,
+        "skills": []
+      },
+      {
+        "id": "db4b621b-89c7-5888-ab52-5b76d0cc01c4",
+        "visible": true,
+        "skills": [
+          "assessment"
+        ]
+      },
       {
         "id": "2ccc9609-080c-58d8-b7b7-7e26ad080eda",
         "visible": true,
@@ -2435,6 +3062,21 @@
         "skills": [
           "assessment",
           "mentoring"
+        ]
+      },
+      {
+        "id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "visible": true,
+        "skills": []
+      }
+    ],
+    "hub.shared_achievements": [
+      {
+        "owner_id": "2ccc9609-080c-58d8-b7b7-7e26ad080eda",
+        "id": "52390527-9e13-59cb-8f96-2f56b8b14264",
+        "version": 1,
+        "skills": [
+          "assessment"
         ]
       }
     ],
@@ -2548,6 +3190,86 @@
         "source_url": "https://example.invalid/synthetic/card/external/15",
         "version": 1,
         "published": false
+      },
+      {
+        "id": "82967b42-ebed-5a36-9be1-78d8d1ea6f8c",
+        "title": "Мастерская критического чтения (SYN-CAT-01)",
+        "catalog_kind": "internal",
+        "starts_on": "2027-01-11",
+        "ends_on": "2027-01-12",
+        "source_url": "https://example.invalid/synthetic/card/internal/load-01",
+        "version": 1,
+        "published": true
+      },
+      {
+        "id": "6b751567-9f7c-5612-9b46-d8d16d550231",
+        "title": "Конференция по оцениванию языковых навыков (SYN-CAT-02)",
+        "catalog_kind": "external",
+        "starts_on": "2027-03-06",
+        "ends_on": "2027-03-08",
+        "source_url": "https://example.invalid/synthetic/card/external/load-02",
+        "version": 1,
+        "published": true
+      },
+      {
+        "id": "a6861516-d5e7-5aee-b7f0-89dace9c7127",
+        "title": "Семинар по цифровой педагогике (SYN-CAT-03)",
+        "catalog_kind": "external",
+        "starts_on": "2026-08-23",
+        "ends_on": "2026-08-24",
+        "source_url": "https://example.invalid/synthetic/card/external/load-03",
+        "version": 1,
+        "published": true
+      },
+      {
+        "id": "48ad8f96-31e4-55a7-a448-4c5b9c6db94e",
+        "title": "Курс по проектированию заданий (SYN-CAT-04)",
+        "catalog_kind": "internal",
+        "starts_on": null,
+        "ends_on": null,
+        "source_url": "https://example.invalid/synthetic/card/internal/load-04",
+        "version": 1,
+        "published": true
+      },
+      {
+        "id": "57879a33-55bb-5fbf-8ea1-f86871954685",
+        "title": "Дискуссия о методах обратной связи (SYN-CAT-05)",
+        "catalog_kind": "external",
+        "starts_on": null,
+        "ends_on": null,
+        "source_url": "https://example.invalid/synthetic/card/external/load-05",
+        "version": 1,
+        "published": true
+      },
+      {
+        "id": "edd35b8c-ac96-5b33-981a-91a6e533f6ab",
+        "title": "Практикум по доступным материалам (SYN-CAT-06)",
+        "catalog_kind": "internal",
+        "starts_on": "2027-01-25",
+        "ends_on": null,
+        "source_url": "https://example.invalid/synthetic/card/internal/load-06",
+        "version": 1,
+        "published": true
+      },
+      {
+        "id": "c7aca2ca-4a79-5a62-9f41-dd1bfecfa9c2",
+        "title": "Межвузовская конференция по корпусным заданиям (SYN-CAT-07)",
+        "catalog_kind": "external",
+        "starts_on": "2027-07-19",
+        "ends_on": "2027-07-20",
+        "source_url": "https://example.invalid/synthetic/card/external/load-07",
+        "version": 1,
+        "published": true
+      },
+      {
+        "id": "f560b050-8bf2-52a1-abe1-0209c9f69237",
+        "title": "Стажировка по формирующему оцениванию (SYN-CAT-08)",
+        "catalog_kind": "internal",
+        "starts_on": "2026-12-14",
+        "ends_on": "2026-12-15",
+        "source_url": "https://example.invalid/synthetic/card/internal/load-08",
+        "version": 1,
+        "published": true
       }
     ],
     "hub.catalog_revisions": [
@@ -2737,8 +3459,145 @@
         "tracks": [
           "learning"
         ]
+      },
+      {
+        "card_id": "82967b42-ebed-5a36-9be1-78d8d1ea6f8c",
+        "version": 1,
+        "action": "publish",
+        "actor_id": "6c0289d5-4247-530f-82e9-a8473ece9436",
+        "edited_by": "6c0289d5-4247-530f-82e9-a8473ece9436",
+        "state": "published",
+        "title": "Мастерская критического чтения (SYN-CAT-01)",
+        "catalog_kind": "internal",
+        "starts_on": "2027-01-11",
+        "ends_on": "2027-01-12",
+        "source_url": "https://example.invalid/synthetic/card/internal/load-01",
+        "card_type": "Мероприятие",
+        "tracks": [
+          "learning"
+        ]
+      },
+      {
+        "card_id": "6b751567-9f7c-5612-9b46-d8d16d550231",
+        "version": 1,
+        "action": "publish",
+        "actor_id": "6c0289d5-4247-530f-82e9-a8473ece9436",
+        "edited_by": "6c0289d5-4247-530f-82e9-a8473ece9436",
+        "state": "published",
+        "title": "Конференция по оцениванию языковых навыков (SYN-CAT-02)",
+        "catalog_kind": "external",
+        "starts_on": "2027-03-06",
+        "ends_on": "2027-03-08",
+        "source_url": "https://example.invalid/synthetic/card/external/load-02",
+        "card_type": "Конференция",
+        "tracks": [
+          "learning"
+        ]
+      },
+      {
+        "card_id": "a6861516-d5e7-5aee-b7f0-89dace9c7127",
+        "version": 1,
+        "action": "publish",
+        "actor_id": "6c0289d5-4247-530f-82e9-a8473ece9436",
+        "edited_by": "6c0289d5-4247-530f-82e9-a8473ece9436",
+        "state": "published",
+        "title": "Семинар по цифровой педагогике (SYN-CAT-03)",
+        "catalog_kind": "external",
+        "starts_on": "2026-08-23",
+        "ends_on": "2026-08-24",
+        "source_url": "https://example.invalid/synthetic/card/external/load-03",
+        "card_type": "Семинар",
+        "tracks": [
+          "learning"
+        ]
+      },
+      {
+        "card_id": "48ad8f96-31e4-55a7-a448-4c5b9c6db94e",
+        "version": 1,
+        "action": "publish",
+        "actor_id": "6c0289d5-4247-530f-82e9-a8473ece9436",
+        "edited_by": "6c0289d5-4247-530f-82e9-a8473ece9436",
+        "state": "published",
+        "title": "Курс по проектированию заданий (SYN-CAT-04)",
+        "catalog_kind": "internal",
+        "starts_on": null,
+        "ends_on": null,
+        "source_url": "https://example.invalid/synthetic/card/internal/load-04",
+        "card_type": "Курс",
+        "tracks": [
+          "learning"
+        ]
+      },
+      {
+        "card_id": "57879a33-55bb-5fbf-8ea1-f86871954685",
+        "version": 1,
+        "action": "publish",
+        "actor_id": "6c0289d5-4247-530f-82e9-a8473ece9436",
+        "edited_by": "6c0289d5-4247-530f-82e9-a8473ece9436",
+        "state": "published",
+        "title": "Дискуссия о методах обратной связи (SYN-CAT-05)",
+        "catalog_kind": "external",
+        "starts_on": null,
+        "ends_on": null,
+        "source_url": "https://example.invalid/synthetic/card/external/load-05",
+        "card_type": "Другое",
+        "tracks": [
+          "learning"
+        ]
+      },
+      {
+        "card_id": "edd35b8c-ac96-5b33-981a-91a6e533f6ab",
+        "version": 1,
+        "action": "publish",
+        "actor_id": "6c0289d5-4247-530f-82e9-a8473ece9436",
+        "edited_by": "6c0289d5-4247-530f-82e9-a8473ece9436",
+        "state": "published",
+        "title": "Практикум по доступным материалам (SYN-CAT-06)",
+        "catalog_kind": "internal",
+        "starts_on": "2027-01-25",
+        "ends_on": null,
+        "source_url": "https://example.invalid/synthetic/card/internal/load-06",
+        "card_type": "Курс",
+        "tracks": [
+          "learning"
+        ]
+      },
+      {
+        "card_id": "c7aca2ca-4a79-5a62-9f41-dd1bfecfa9c2",
+        "version": 1,
+        "action": "publish",
+        "actor_id": "6c0289d5-4247-530f-82e9-a8473ece9436",
+        "edited_by": "6c0289d5-4247-530f-82e9-a8473ece9436",
+        "state": "published",
+        "title": "Межвузовская конференция по корпусным заданиям (SYN-CAT-07)",
+        "catalog_kind": "external",
+        "starts_on": "2027-07-19",
+        "ends_on": "2027-07-20",
+        "source_url": "https://example.invalid/synthetic/card/external/load-07",
+        "card_type": "Конференция",
+        "tracks": [
+          "learning"
+        ]
+      },
+      {
+        "card_id": "f560b050-8bf2-52a1-abe1-0209c9f69237",
+        "version": 1,
+        "action": "publish",
+        "actor_id": "6c0289d5-4247-530f-82e9-a8473ece9436",
+        "edited_by": "6c0289d5-4247-530f-82e9-a8473ece9436",
+        "state": "published",
+        "title": "Стажировка по формирующему оцениванию (SYN-CAT-08)",
+        "catalog_kind": "internal",
+        "starts_on": "2026-12-14",
+        "ends_on": "2026-12-15",
+        "source_url": "https://example.invalid/synthetic/card/internal/load-08",
+        "card_type": "Стажировка",
+        "tracks": [
+          "learning"
+        ]
       }
     ],
+    "hub.catalog_decisions": [],
     "hub.catalog_logistics": [
       {
         "card_id": "edea916c-e37f-421c-9bf4-6602f966c7a8",
@@ -2805,6 +3664,54 @@
         "version": 1,
         "venue": "Синтетическая онлайн-площадка",
         "event_format": "Онлайн"
+      },
+      {
+        "card_id": "82967b42-ebed-5a36-9be1-78d8d1ea6f8c",
+        "version": 1,
+        "venue": "Синтетическая онлайн-площадка",
+        "event_format": "Онлайн"
+      },
+      {
+        "card_id": "6b751567-9f7c-5612-9b46-d8d16d550231",
+        "version": 1,
+        "venue": "Синтетическая онлайн-площадка",
+        "event_format": "Онлайн"
+      },
+      {
+        "card_id": "a6861516-d5e7-5aee-b7f0-89dace9c7127",
+        "version": 1,
+        "venue": "Синтетическая онлайн-площадка",
+        "event_format": "Онлайн"
+      },
+      {
+        "card_id": "48ad8f96-31e4-55a7-a448-4c5b9c6db94e",
+        "version": 1,
+        "venue": "Синтетическая онлайн-площадка",
+        "event_format": "Онлайн"
+      },
+      {
+        "card_id": "57879a33-55bb-5fbf-8ea1-f86871954685",
+        "version": 1,
+        "venue": "Синтетическая онлайн-площадка",
+        "event_format": "Онлайн"
+      },
+      {
+        "card_id": "edd35b8c-ac96-5b33-981a-91a6e533f6ab",
+        "version": 1,
+        "venue": "Синтетическая онлайн-площадка",
+        "event_format": "Онлайн"
+      },
+      {
+        "card_id": "c7aca2ca-4a79-5a62-9f41-dd1bfecfa9c2",
+        "version": 1,
+        "venue": "Синтетическая онлайн-площадка",
+        "event_format": "Онлайн"
+      },
+      {
+        "card_id": "f560b050-8bf2-52a1-abe1-0209c9f69237",
+        "version": 1,
+        "venue": "Синтетическая онлайн-площадка",
+        "event_format": "Онлайн"
       }
     ],
     "hub.registration_deadlines": [
@@ -2832,6 +3739,36 @@
         "card_id": "9f642afd-296b-5f64-b95b-22d190629162",
         "version": 1,
         "registration_until": "2026-12-25"
+      },
+      {
+        "card_id": "82967b42-ebed-5a36-9be1-78d8d1ea6f8c",
+        "version": 1,
+        "registration_until": "2027-01-08"
+      },
+      {
+        "card_id": "6b751567-9f7c-5612-9b46-d8d16d550231",
+        "version": 1,
+        "registration_until": "2027-03-03"
+      },
+      {
+        "card_id": "a6861516-d5e7-5aee-b7f0-89dace9c7127",
+        "version": 1,
+        "registration_until": "2026-08-20"
+      },
+      {
+        "card_id": "edd35b8c-ac96-5b33-981a-91a6e533f6ab",
+        "version": 1,
+        "registration_until": "2027-01-22"
+      },
+      {
+        "card_id": "c7aca2ca-4a79-5a62-9f41-dd1bfecfa9c2",
+        "version": 1,
+        "registration_until": "2027-07-16"
+      },
+      {
+        "card_id": "f560b050-8bf2-52a1-abe1-0209c9f69237",
+        "version": 1,
+        "registration_until": "2026-12-11"
       }
     ],
     "hub.catalog_favorites": [
@@ -2841,43 +3778,63 @@
       },
       {
         "owner_id": "22a43057-7402-5b70-91e2-85af8e0b9bfa",
-        "card_id": "9cb781ba-5276-583e-aa4d-83e2124b5c0d"
-      },
-      {
-        "owner_id": "8e9f0a3b-f307-5b93-bf46-4ddb2b103d3a",
         "card_id": "edea916c-e37f-421c-9bf4-6602f966c7a8"
       },
       {
-        "owner_id": "d52280f3-ced9-5b99-89df-74902ac22d9e",
+        "owner_id": "8e9f0a3b-f307-5b93-bf46-4ddb2b103d3a",
         "card_id": "523a01e8-5622-4cee-86d0-804ab48ea46b"
       },
       {
-        "owner_id": "5b666e24-ac7d-5fdd-90d8-5963a7369782",
+        "owner_id": "d52280f3-ced9-5b99-89df-74902ac22d9e",
         "card_id": "7dd49bab-47c1-4498-86be-9fbab6d1681d"
       },
       {
-        "owner_id": "3afab97f-477c-57f4-bc48-ed312690dfb0",
+        "owner_id": "5b666e24-ac7d-5fdd-90d8-5963a7369782",
         "card_id": "f7cf6121-d79a-475b-a127-85ec8d03ceab"
       },
       {
-        "owner_id": "c02d2d21-37a6-5031-b145-52992e44069e",
+        "owner_id": "3afab97f-477c-57f4-bc48-ed312690dfb0",
         "card_id": "468f4245-5ab8-4c27-99cf-40aa9803a579"
       },
       {
-        "owner_id": "c043e69f-a030-55e1-bde1-565c703586e9",
+        "owner_id": "c02d2d21-37a6-5031-b145-52992e44069e",
         "card_id": "b9865c1c-e097-4521-8e2e-c765b6256b8b"
       },
       {
-        "owner_id": "b7a7c7b3-bef9-5e7b-8bb1-8b8d1dd19eb8",
+        "owner_id": "c043e69f-a030-55e1-bde1-565c703586e9",
         "card_id": "ce019ce1-80dc-4da6-aa1b-f402ecff7bcf"
       },
       {
+        "owner_id": "b7a7c7b3-bef9-5e7b-8bb1-8b8d1dd19eb8",
+        "card_id": "9cb781ba-5276-583e-aa4d-83e2124b5c0d"
+      },
+      {
         "owner_id": "ec583424-77bc-5579-9104-b23915dce227",
-        "card_id": "59ca7c4a-97e6-5aa0-b5f6-313a9f102bd1"
+        "card_id": "82967b42-ebed-5a36-9be1-78d8d1ea6f8c"
       },
       {
         "owner_id": "25cfd724-ab0d-596d-9fcb-2293d719e256",
-        "card_id": "9cb781ba-5276-583e-aa4d-83e2124b5c0d"
+        "card_id": "6b751567-9f7c-5612-9b46-d8d16d550231"
+      },
+      {
+        "owner_id": "eb2e1044-a420-5193-829d-83bc0a2a5ee4",
+        "card_id": "a6861516-d5e7-5aee-b7f0-89dace9c7127"
+      },
+      {
+        "owner_id": "6f25e6b9-6489-56c6-935e-2cff7dc380bc",
+        "card_id": "48ad8f96-31e4-55a7-a448-4c5b9c6db94e"
+      },
+      {
+        "owner_id": "2ab28cf6-b7cb-57c7-8a03-e7fa2456c58d",
+        "card_id": "57879a33-55bb-5fbf-8ea1-f86871954685"
+      },
+      {
+        "owner_id": "38ba8066-42f9-5e97-9f2f-2920f06cc7b6",
+        "card_id": "edd35b8c-ac96-5b33-981a-91a6e533f6ab"
+      },
+      {
+        "owner_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "card_id": "c7aca2ca-4a79-5a62-9f41-dd1bfecfa9c2"
       }
     ],
     "hub.catalog_participations": [
@@ -2900,21 +3857,6 @@
         "id": "1c429efb-0823-5db6-90e6-be3ffb93db1d",
         "owner_id": "22a43057-7402-5b70-91e2-85af8e0b9bfa",
         "plan_id": "8e65883b-819d-5fa4-a2e7-e692647e21cf",
-        "card_id": "9cb781ba-5276-583e-aa4d-83e2124b5c0d",
-        "track": "learning",
-        "kind": "event",
-        "due_date": "2027-06-01",
-        "title": "Будущий вебинар: упражнения по академическому письму (SYN-02)",
-        "catalog_kind": "external",
-        "card_version": 1,
-        "source_url": "https://example.invalid/synthetic/card/external/2",
-        "starts_on": "2027-01-04",
-        "ends_on": null
-      },
-      {
-        "id": "bbf454e1-107e-542c-abb3-79adbdfb3df4",
-        "owner_id": "8e9f0a3b-f307-5b93-bf46-4ddb2b103d3a",
-        "plan_id": "3a5d4018-3a54-57cf-a6a0-36ce01e25554",
         "card_id": "edea916c-e37f-421c-9bf4-6602f966c7a8",
         "track": "learning",
         "kind": "event",
@@ -2927,9 +3869,9 @@
         "ends_on": "2027-03-26"
       },
       {
-        "id": "cc381116-0834-5565-a922-68e6fa72f554",
-        "owner_id": "d52280f3-ced9-5b99-89df-74902ac22d9e",
-        "plan_id": "e0f6c7cd-63a4-582c-8b9a-847f4cdf781e",
+        "id": "bbf454e1-107e-542c-abb3-79adbdfb3df4",
+        "owner_id": "8e9f0a3b-f307-5b93-bf46-4ddb2b103d3a",
+        "plan_id": "3a5d4018-3a54-57cf-a6a0-36ce01e25554",
         "card_id": "523a01e8-5622-4cee-86d0-804ab48ea46b",
         "track": "learning",
         "kind": "event",
@@ -2942,9 +3884,9 @@
         "ends_on": "2027-03-29"
       },
       {
-        "id": "8018253a-3300-5084-875e-866f060822f0",
-        "owner_id": "5b666e24-ac7d-5fdd-90d8-5963a7369782",
-        "plan_id": "302c9ea7-73f5-5a3c-832d-3e28450aac0a",
+        "id": "cc381116-0834-5565-a922-68e6fa72f554",
+        "owner_id": "d52280f3-ced9-5b99-89df-74902ac22d9e",
+        "plan_id": "e0f6c7cd-63a4-582c-8b9a-847f4cdf781e",
         "card_id": "7dd49bab-47c1-4498-86be-9fbab6d1681d",
         "track": "learning",
         "kind": "event",
@@ -2957,9 +3899,9 @@
         "ends_on": null
       },
       {
-        "id": "8efbcc03-afec-5ca2-8e44-0073e8aaba8d",
-        "owner_id": "3afab97f-477c-57f4-bc48-ed312690dfb0",
-        "plan_id": "0010ee3d-4e52-5029-b036-e7de49303fc4",
+        "id": "8018253a-3300-5084-875e-866f060822f0",
+        "owner_id": "5b666e24-ac7d-5fdd-90d8-5963a7369782",
+        "plan_id": "302c9ea7-73f5-5a3c-832d-3e28450aac0a",
         "card_id": "f7cf6121-d79a-475b-a127-85ec8d03ceab",
         "track": "learning",
         "kind": "event",
@@ -2972,9 +3914,9 @@
         "ends_on": null
       },
       {
-        "id": "75c86ac5-c23b-57ef-941d-568e283f3c1e",
-        "owner_id": "c02d2d21-37a6-5031-b145-52992e44069e",
-        "plan_id": "75eda144-3e50-5659-abfc-67a3f079f0f6",
+        "id": "8efbcc03-afec-5ca2-8e44-0073e8aaba8d",
+        "owner_id": "3afab97f-477c-57f4-bc48-ed312690dfb0",
+        "plan_id": "0010ee3d-4e52-5029-b036-e7de49303fc4",
         "card_id": "468f4245-5ab8-4c27-99cf-40aa9803a579",
         "track": "learning",
         "kind": "training",
@@ -2987,9 +3929,9 @@
         "ends_on": null
       },
       {
-        "id": "72d000fc-ed45-5009-9e2b-b9131328e874",
-        "owner_id": "c043e69f-a030-55e1-bde1-565c703586e9",
-        "plan_id": "71d56559-d996-5b4c-bb17-f36bf4ccd141",
+        "id": "75c86ac5-c23b-57ef-941d-568e283f3c1e",
+        "owner_id": "c02d2d21-37a6-5031-b145-52992e44069e",
+        "plan_id": "75eda144-3e50-5659-abfc-67a3f079f0f6",
         "card_id": "b9865c1c-e097-4521-8e2e-c765b6256b8b",
         "track": "learning",
         "kind": "training",
@@ -3002,9 +3944,9 @@
         "ends_on": null
       },
       {
-        "id": "20842475-6c55-5878-bd96-05ca026bfa45",
-        "owner_id": "b7a7c7b3-bef9-5e7b-8bb1-8b8d1dd19eb8",
-        "plan_id": "98cc7b61-addd-5056-85f8-012eaf2e5906",
+        "id": "72d000fc-ed45-5009-9e2b-b9131328e874",
+        "owner_id": "c043e69f-a030-55e1-bde1-565c703586e9",
+        "plan_id": "71d56559-d996-5b4c-bb17-f36bf4ccd141",
         "card_id": "ce019ce1-80dc-4da6-aa1b-f402ecff7bcf",
         "track": "learning",
         "kind": "training",
@@ -3017,24 +3959,9 @@
         "ends_on": null
       },
       {
-        "id": "ccdf94f8-7722-5bc9-80b7-80e4aed611ea",
-        "owner_id": "ec583424-77bc-5579-9104-b23915dce227",
-        "plan_id": "5d6d5e2c-7675-5d66-8eb0-fc20f23e490f",
-        "card_id": "59ca7c4a-97e6-5aa0-b5f6-313a9f102bd1",
-        "track": "learning",
-        "kind": "training",
-        "due_date": "2027-06-01",
-        "title": "Завершённый практикум: оценивание устной речи (SYN-01)",
-        "catalog_kind": "internal",
-        "card_version": 1,
-        "source_url": "https://example.invalid/synthetic/card/internal/1",
-        "starts_on": "2026-12-01",
-        "ends_on": "2026-12-02"
-      },
-      {
-        "id": "b8ff3171-19e3-55a9-9afb-731bed1f16a0",
-        "owner_id": "25cfd724-ab0d-596d-9fcb-2293d719e256",
-        "plan_id": "cb0c7143-4fe8-5835-b9b2-178a62f1a599",
+        "id": "20842475-6c55-5878-bd96-05ca026bfa45",
+        "owner_id": "b7a7c7b3-bef9-5e7b-8bb1-8b8d1dd19eb8",
+        "plan_id": "98cc7b61-addd-5056-85f8-012eaf2e5906",
         "card_id": "9cb781ba-5276-583e-aa4d-83e2124b5c0d",
         "track": "learning",
         "kind": "event",
@@ -3045,11 +3972,116 @@
         "source_url": "https://example.invalid/synthetic/card/external/2",
         "starts_on": "2027-01-04",
         "ends_on": null
+      },
+      {
+        "id": "ccdf94f8-7722-5bc9-80b7-80e4aed611ea",
+        "owner_id": "ec583424-77bc-5579-9104-b23915dce227",
+        "plan_id": "5d6d5e2c-7675-5d66-8eb0-fc20f23e490f",
+        "card_id": "82967b42-ebed-5a36-9be1-78d8d1ea6f8c",
+        "track": "learning",
+        "kind": "training",
+        "due_date": "2027-06-01",
+        "title": "Мастерская критического чтения (SYN-CAT-01)",
+        "catalog_kind": "internal",
+        "card_version": 1,
+        "source_url": "https://example.invalid/synthetic/card/internal/load-01",
+        "starts_on": "2027-01-11",
+        "ends_on": "2027-01-12"
+      },
+      {
+        "id": "b8ff3171-19e3-55a9-9afb-731bed1f16a0",
+        "owner_id": "25cfd724-ab0d-596d-9fcb-2293d719e256",
+        "plan_id": "cb0c7143-4fe8-5835-b9b2-178a62f1a599",
+        "card_id": "6b751567-9f7c-5612-9b46-d8d16d550231",
+        "track": "learning",
+        "kind": "event",
+        "due_date": "2027-06-01",
+        "title": "Конференция по оцениванию языковых навыков (SYN-CAT-02)",
+        "catalog_kind": "external",
+        "card_version": 1,
+        "source_url": "https://example.invalid/synthetic/card/external/load-02",
+        "starts_on": "2027-03-06",
+        "ends_on": "2027-03-08"
+      },
+      {
+        "id": "ad53d380-349d-5559-914e-0aba48768267",
+        "owner_id": "eb2e1044-a420-5193-829d-83bc0a2a5ee4",
+        "plan_id": "97442f13-4c83-5b68-90ed-5bff1f704665",
+        "card_id": "a6861516-d5e7-5aee-b7f0-89dace9c7127",
+        "track": "learning",
+        "kind": "event",
+        "due_date": "2027-06-01",
+        "title": "Семинар по цифровой педагогике (SYN-CAT-03)",
+        "catalog_kind": "external",
+        "card_version": 1,
+        "source_url": "https://example.invalid/synthetic/card/external/load-03",
+        "starts_on": "2026-08-23",
+        "ends_on": "2026-08-24"
+      },
+      {
+        "id": "a98d3515-55f1-5bdc-be91-56093c15a46a",
+        "owner_id": "6f25e6b9-6489-56c6-935e-2cff7dc380bc",
+        "plan_id": "b561f46b-eab2-58d5-b93e-6ca0c268f9c0",
+        "card_id": "48ad8f96-31e4-55a7-a448-4c5b9c6db94e",
+        "track": "learning",
+        "kind": "training",
+        "due_date": "2027-06-01",
+        "title": "Курс по проектированию заданий (SYN-CAT-04)",
+        "catalog_kind": "internal",
+        "card_version": 1,
+        "source_url": "https://example.invalid/synthetic/card/internal/load-04",
+        "starts_on": null,
+        "ends_on": null
+      },
+      {
+        "id": "659a2935-9862-51b6-98ff-bc325daf6a5f",
+        "owner_id": "2ab28cf6-b7cb-57c7-8a03-e7fa2456c58d",
+        "plan_id": "a5247633-19c1-5b3e-ac1b-2ab310b95478",
+        "card_id": "57879a33-55bb-5fbf-8ea1-f86871954685",
+        "track": "learning",
+        "kind": "event",
+        "due_date": "2027-06-01",
+        "title": "Дискуссия о методах обратной связи (SYN-CAT-05)",
+        "catalog_kind": "external",
+        "card_version": 1,
+        "source_url": "https://example.invalid/synthetic/card/external/load-05",
+        "starts_on": null,
+        "ends_on": null
+      },
+      {
+        "id": "8a0504e2-0bd8-50eb-9d4a-453f9af05e23",
+        "owner_id": "38ba8066-42f9-5e97-9f2f-2920f06cc7b6",
+        "plan_id": "014bb92c-628a-534a-bb08-97f30d45f6df",
+        "card_id": "edd35b8c-ac96-5b33-981a-91a6e533f6ab",
+        "track": "learning",
+        "kind": "training",
+        "due_date": "2027-06-01",
+        "title": "Практикум по доступным материалам (SYN-CAT-06)",
+        "catalog_kind": "internal",
+        "card_version": 1,
+        "source_url": "https://example.invalid/synthetic/card/internal/load-06",
+        "starts_on": "2027-01-25",
+        "ends_on": null
+      },
+      {
+        "id": "cc82b010-52a7-58eb-a378-1267e3778140",
+        "owner_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "plan_id": "c93f4fd9-24c7-52b5-801b-61f8857d61c6",
+        "card_id": "c7aca2ca-4a79-5a62-9f41-dd1bfecfa9c2",
+        "track": "learning",
+        "kind": "event",
+        "due_date": "2027-06-01",
+        "title": "Межвузовская конференция по корпусным заданиям (SYN-CAT-07)",
+        "catalog_kind": "external",
+        "card_version": 1,
+        "source_url": "https://example.invalid/synthetic/card/external/load-07",
+        "starts_on": "2027-07-19",
+        "ends_on": "2027-07-20"
       }
     ],
     "hub.participation_marks": [
       {
-        "participation_id": "ec63c2f5-7ebb-5d11-87ce-41cd7d76081b",
+        "participation_id": "1c429efb-0823-5db6-90e6-be3ffb93db1d",
         "version": 1,
         "marked": true
       },
@@ -3069,6 +4101,28 @@
         "track": "learning",
         "kind": "training",
         "due_date": "2027-06-01",
+        "card_version": 1
+      },
+      {
+        "participation_id": "20842475-6c55-5878-bd96-05ca026bfa45",
+        "owner_id": "b7a7c7b3-bef9-5e7b-8bb1-8b8d1dd19eb8",
+        "version": 1,
+        "action": "edit",
+        "plan_id": "98cc7b61-addd-5056-85f8-012eaf2e5906",
+        "track": "learning",
+        "kind": "event",
+        "due_date": "2027-08-15",
+        "card_version": 1
+      },
+      {
+        "participation_id": "cc82b010-52a7-58eb-a378-1267e3778140",
+        "owner_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "version": 1,
+        "action": "replan",
+        "plan_id": "bf03cced-b570-519f-900c-fc4fc638fe68",
+        "track": "learning",
+        "kind": "event",
+        "due_date": "2028-03-01",
         "card_version": 1
       }
     ],
@@ -3207,6 +4261,60 @@
         "contact_url": "https://example.invalid/synthetic/projects/15",
         "published": false,
         "version": 1
+      },
+      {
+        "id": "670e81b5-4c06-5fe0-a2f6-4225e8167ae9",
+        "author_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "title": "Провести мастерскую по академической добросовестности (SYN-16)",
+        "description": "Учебный проект: Подготовить разбор способов цитирования и проверки источников.\n\nОжидаемый результат: памятка по цитированию, шесть учебных примеров и форма самопроверки.\n\nЭтапы: Январь: примеры; март: мастерская; май: анализ обратной связи.",
+        "contact_url": "https://example.invalid/synthetic/projects/16",
+        "published": false,
+        "version": 1
+      },
+      {
+        "id": "a0522f9d-ea66-500c-8aa9-6dae12e24584",
+        "author_id": "2ccc9609-080c-58d8-b7b7-7e26ad080eda",
+        "title": "Расширенный набор учебных материалов 1 (SYN-LOAD-P01)",
+        "description": "Подготовить и проверить пакет учебных материалов, вариант 1.\n\nОжидаемый результат: пакет материалов и протокол проверки.",
+        "contact_url": "https://example.invalid/synthetic/projects/heavy-load/1",
+        "published": true,
+        "version": 1
+      },
+      {
+        "id": "7bb6b4db-131e-5c2e-bc6a-0450f234d148",
+        "author_id": "22a43057-7402-5b70-91e2-85af8e0b9bfa",
+        "title": "Расширенный набор учебных материалов 2 (SYN-LOAD-P02)",
+        "description": "Подготовить и проверить пакет учебных материалов, вариант 2.\n\nОжидаемый результат: пакет материалов и протокол проверки.",
+        "contact_url": "https://example.invalid/synthetic/projects/heavy-load/2",
+        "published": true,
+        "version": 1
+      },
+      {
+        "id": "212b17a7-3d13-5c96-bd44-8bed6ad68257",
+        "author_id": "8e9f0a3b-f307-5b93-bf46-4ddb2b103d3a",
+        "title": "Расширенный набор учебных материалов 3 (SYN-LOAD-P03)",
+        "description": "Подготовить и проверить пакет учебных материалов, вариант 3.\n\nОжидаемый результат: пакет материалов и протокол проверки.",
+        "contact_url": "https://example.invalid/synthetic/projects/heavy-load/3",
+        "published": true,
+        "version": 1
+      },
+      {
+        "id": "8ee84fc8-b3ee-52d3-8280-dcf7e2ba5aaf",
+        "author_id": "d52280f3-ced9-5b99-89df-74902ac22d9e",
+        "title": "Расширенный набор учебных материалов 4 (SYN-LOAD-P04)",
+        "description": "Подготовить и проверить пакет учебных материалов, вариант 4.\n\nОжидаемый результат: пакет материалов и протокол проверки.",
+        "contact_url": "https://example.invalid/synthetic/projects/heavy-load/4",
+        "published": true,
+        "version": 1
+      },
+      {
+        "id": "c3d7a7a0-eaa9-5fac-9424-f8426f8a7d23",
+        "author_id": "5b666e24-ac7d-5fdd-90d8-5963a7369782",
+        "title": "Расширенный набор учебных материалов 5 (SYN-LOAD-P05)",
+        "description": "Подготовить и проверить пакет учебных материалов, вариант 5.\n\nОжидаемый результат: пакет материалов и протокол проверки.",
+        "contact_url": "https://example.invalid/synthetic/projects/heavy-load/5",
+        "published": true,
+        "version": 1
       }
     ],
     "hub.project_specs": [
@@ -3329,6 +4437,54 @@
         "deadline": "2026-12-14",
         "track": "learning",
         "archived": false
+      },
+      {
+        "project_id": "670e81b5-4c06-5fe0-a2f6-4225e8167ae9",
+        "goal": "Подготовить: памятка по цитированию, шесть учебных примеров и форма самопроверки.",
+        "roles": "Автор памятки; ведущий мастерской; рецензент примеров",
+        "deadline": "2026-12-28",
+        "track": "learning",
+        "archived": false
+      },
+      {
+        "project_id": "a0522f9d-ea66-500c-8aa9-6dae12e24584",
+        "goal": "Подготовить и проверить пакет учебных материалов, вариант 1.",
+        "roles": "Автор материалов; рецензент; координатор",
+        "deadline": "2027-02-04",
+        "track": "learning",
+        "archived": false
+      },
+      {
+        "project_id": "7bb6b4db-131e-5c2e-bc6a-0450f234d148",
+        "goal": "Подготовить и проверить пакет учебных материалов, вариант 2.",
+        "roles": "Автор материалов; рецензент; координатор",
+        "deadline": "2027-02-14",
+        "track": "learning",
+        "archived": false
+      },
+      {
+        "project_id": "212b17a7-3d13-5c96-bd44-8bed6ad68257",
+        "goal": "Подготовить и проверить пакет учебных материалов, вариант 3.",
+        "roles": "Автор материалов; рецензент; координатор",
+        "deadline": "2027-02-24",
+        "track": "learning",
+        "archived": false
+      },
+      {
+        "project_id": "8ee84fc8-b3ee-52d3-8280-dcf7e2ba5aaf",
+        "goal": "Подготовить и проверить пакет учебных материалов, вариант 4.",
+        "roles": "Автор материалов; рецензент; координатор",
+        "deadline": "2027-03-06",
+        "track": "learning",
+        "archived": false
+      },
+      {
+        "project_id": "c3d7a7a0-eaa9-5fac-9424-f8426f8a7d23",
+        "goal": "Подготовить и проверить пакет учебных материалов, вариант 5.",
+        "roles": "Автор материалов; рецензент; координатор",
+        "deadline": "2027-03-16",
+        "track": "learning",
+        "archived": false
       }
     ],
     "hub.project_applications": [
@@ -3361,6 +4517,13 @@
         "status": "withdrawn"
       },
       {
+        "id": "c8e8ebb8-6527-5822-98eb-d0602da6c173",
+        "project_id": "aec392f4-ef76-5d46-991e-764ec3f9b2e9",
+        "applicant_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "message": "Готов подключиться к проекту: памятка наблюдателя и четыре обезличенных примера обратной связи. Синтетическая заявка 01.",
+        "status": "accepted"
+      },
+      {
         "id": "0ca1baff-7fc3-5ccf-9911-9df5449efc76",
         "project_id": "96a13b86-61bb-5266-8733-027a39c83650",
         "applicant_id": "8e9f0a3b-f307-5b93-bf46-4ddb2b103d3a",
@@ -3389,6 +4552,13 @@
         "status": "withdrawn"
       },
       {
+        "id": "32a04f18-f979-5bd6-b680-f77853054ea1",
+        "project_id": "96a13b86-61bb-5266-8733-027a39c83650",
+        "applicant_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "message": "Готов подключиться к проекту: рубрика устного ответа и комплект синтетических ответов для калибровки. Синтетическая заявка 02.",
+        "status": "rejected"
+      },
+      {
         "id": "36f4ce7d-02cb-5da8-af27-0d1718cd9ac8",
         "project_id": "6d61a3e4-1e09-5c04-aa97-126c71912327",
         "applicant_id": "d52280f3-ced9-5b99-89df-74902ac22d9e",
@@ -3414,6 +4584,13 @@
         "project_id": "6d61a3e4-1e09-5c04-aa97-126c71912327",
         "applicant_id": "c02d2d21-37a6-5031-b145-52992e44069e",
         "message": "Отзываю учебную заявку: выбран другой синтетический проект.",
+        "status": "withdrawn"
+      },
+      {
+        "id": "a142b9cb-49fe-5f42-af8c-573e1be6a764",
+        "project_id": "6d61a3e4-1e09-5c04-aa97-126c71912327",
+        "applicant_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "message": "Готов подключиться к проекту: сценарий проекта, четыре контрольные точки и форма взаимооценивания. Синтетическая заявка 03.",
         "status": "withdrawn"
       },
       {
@@ -3445,6 +4622,13 @@
         "status": "withdrawn"
       },
       {
+        "id": "a7efcfbd-df92-5473-8a74-13b8a1121b38",
+        "project_id": "422dfe53-0825-5441-a4f6-0e498a86c32a",
+        "applicant_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "message": "Готов подключиться к проекту: шесть упражнений, чек-лист самопроверки и план мастерской. Синтетическая заявка 04.",
+        "status": "pending"
+      },
+      {
         "id": "32ad4645-14de-56ff-946a-c99f071fed9d",
         "project_id": "e0e4329b-9091-5a32-a469-ed76b20e2a1c",
         "applicant_id": "3afab97f-477c-57f4-bc48-ed312690dfb0",
@@ -3471,6 +4655,13 @@
         "applicant_id": "b7a7c7b3-bef9-5e7b-8bb1-8b8d1dd19eb8",
         "message": "Отзываю учебную заявку: выбран другой синтетический проект.",
         "status": "withdrawn"
+      },
+      {
+        "id": "61f2ad7b-b962-59a1-af4f-41c71f3d4ecc",
+        "project_id": "e0e4329b-9091-5a32-a469-ed76b20e2a1c",
+        "applicant_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "message": "Готов подключиться к проекту: сравнительная таблица возможностей и две короткие инструкции. Синтетическая заявка 05.",
+        "status": "accepted"
       },
       {
         "id": "13b0433a-f398-5eee-af56-a49ff6624794",
@@ -3501,6 +4692,13 @@
         "status": "withdrawn"
       },
       {
+        "id": "3935cc09-0d1c-518f-bb5b-cdabc9137c4c",
+        "project_id": "17af113a-87ff-5133-bb1f-a8f45bd6be55",
+        "applicant_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "message": "Готов подключиться к проекту: мини-корпус из вымышленных фраз, схема разметки и пять заданий. Синтетическая заявка 06.",
+        "status": "rejected"
+      },
+      {
         "id": "43a3995c-f272-5dfc-af5c-68c08c6aea60",
         "project_id": "a078fcfb-2ff7-5a58-b44d-bd62f00940c9",
         "applicant_id": "c043e69f-a030-55e1-bde1-565c703586e9",
@@ -3526,6 +4724,13 @@
         "project_id": "a078fcfb-2ff7-5a58-b44d-bd62f00940c9",
         "applicant_id": "25cfd724-ab0d-596d-9fcb-2293d719e256",
         "message": "Отзываю учебную заявку: выбран другой синтетический проект.",
+        "status": "withdrawn"
+      },
+      {
+        "id": "0e83d1e9-3b95-5515-a835-4a26a4a7d46c",
+        "project_id": "a078fcfb-2ff7-5a58-b44d-bd62f00940c9",
+        "applicant_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "message": "Готов подключиться к проекту: чек-лист доступности и три варианта адаптированных заданий. Синтетическая заявка 07.",
         "status": "withdrawn"
       },
       {
@@ -3557,6 +4762,13 @@
         "status": "withdrawn"
       },
       {
+        "id": "4217c66c-f17a-5cbe-aebb-7144d0c28928",
+        "project_id": "061eb123-e09f-5bfe-a5f1-bf0a61ed0937",
+        "applicant_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "message": "Готов подключиться к проекту: программа четырёх встреч и карточки для ведущего. Синтетическая заявка 08.",
+        "status": "pending"
+      },
+      {
         "id": "97c6c7aa-6ed4-58f5-9919-5452df841422",
         "project_id": "57b79305-c571-5415-bdc9-3a333515f287",
         "applicant_id": "ec583424-77bc-5579-9104-b23915dce227",
@@ -3583,6 +4795,13 @@
         "applicant_id": "6f25e6b9-6489-56c6-935e-2cff7dc380bc",
         "message": "Отзываю учебную заявку: выбран другой синтетический проект.",
         "status": "withdrawn"
+      },
+      {
+        "id": "0f73210e-0613-5101-9403-110c19bb8122",
+        "project_id": "57b79305-c571-5415-bdc9-3a333515f287",
+        "applicant_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "message": "Готов подключиться к проекту: карта результатов обучения, задания и критерии проверки. Синтетическая заявка 09.",
+        "status": "accepted"
       },
       {
         "id": "c3d9031c-0b4e-53e7-983e-5f8f9cbe326d",
@@ -3613,6 +4832,13 @@
         "status": "withdrawn"
       },
       {
+        "id": "4507c900-9532-57d3-8674-009ae69ec3eb",
+        "project_id": "73f32414-b2e3-5348-b217-09017e351455",
+        "applicant_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "message": "Готов подключиться к проекту: регламент турнира, карточки ролей и критерии обратной связи. Синтетическая заявка 10.",
+        "status": "rejected"
+      },
+      {
         "id": "621bee59-f341-51c0-9b28-6fa0953a05b2",
         "project_id": "0c9bb0a6-689f-56e1-bcff-c9df2e63fdbb",
         "applicant_id": "eb2e1044-a420-5193-829d-83bc0a2a5ee4",
@@ -3638,6 +4864,13 @@
         "project_id": "0c9bb0a6-689f-56e1-bcff-c9df2e63fdbb",
         "applicant_id": "38ba8066-42f9-5e97-9f2f-2920f06cc7b6",
         "message": "Отзываю учебную заявку: выбран другой синтетический проект.",
+        "status": "withdrawn"
+      },
+      {
+        "id": "d97b2883-f550-5d31-b877-bd30bbc3de8b",
+        "project_id": "0c9bb0a6-689f-56e1-bcff-c9df2e63fdbb",
+        "applicant_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "message": "Готов подключиться к проекту: четыре кейса с вопросами и методическими комментариями. Синтетическая заявка 11.",
         "status": "withdrawn"
       },
       {
@@ -3669,6 +4902,13 @@
         "status": "withdrawn"
       },
       {
+        "id": "bc69f39c-ddd6-5237-854b-f9513bb4e446",
+        "project_id": "434ae5b7-e9c7-537b-b954-498776193824",
+        "applicant_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "message": "Готов подключиться к проекту: девять заданий к синтетическому тексту и ключи проверки. Синтетическая заявка 12.",
+        "status": "pending"
+      },
+      {
         "id": "43a1e0d9-e475-5ec1-93df-cb12b4197f88",
         "project_id": "c078c73f-27e0-536b-b817-30dbf041c1c9",
         "applicant_id": "2ab28cf6-b7cb-57c7-8a03-e7fa2456c58d",
@@ -3695,6 +4935,13 @@
         "applicant_id": "22a43057-7402-5b70-91e2-85af8e0b9bfa",
         "message": "Отзываю учебную заявку: выбран другой синтетический проект.",
         "status": "withdrawn"
+      },
+      {
+        "id": "61df7fec-b117-58e4-822a-18415ba5ba65",
+        "project_id": "c078c73f-27e0-536b-b817-30dbf041c1c9",
+        "applicant_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "message": "Готов подключиться к проекту: план занятия и шесть вымышленных примеров аргументов. Синтетическая заявка 13.",
+        "status": "accepted"
       },
       {
         "id": "09f09383-0f89-503b-be02-8dce25a0b797",
@@ -3725,6 +4972,13 @@
         "status": "withdrawn"
       },
       {
+        "id": "d12c8cb7-78e2-50ac-9be2-5764bc4b6956",
+        "project_id": "2251c3db-fd75-54f7-ade6-b797e0bc9ccb",
+        "applicant_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "message": "Готов подключиться к проекту: аналитическая рубрика, холистическая рубрика и инструкция. Синтетическая заявка 14.",
+        "status": "rejected"
+      },
+      {
         "id": "2be86d2b-9b26-5dff-84b7-d78089182b1a",
         "project_id": "b83f0454-6d66-536c-966f-ddf67568f07f",
         "applicant_id": "2ccc9609-080c-58d8-b7b7-7e26ad080eda",
@@ -3751,6 +5005,94 @@
         "applicant_id": "d52280f3-ced9-5b99-89df-74902ac22d9e",
         "message": "Отзываю учебную заявку: выбран другой синтетический проект.",
         "status": "withdrawn"
+      },
+      {
+        "id": "481527b6-feb2-530d-a257-380141ce4b1a",
+        "project_id": "b83f0454-6d66-536c-966f-ddf67568f07f",
+        "applicant_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "message": "Готов подключиться к проекту: план трёх встреч, вопросы для обсуждения и чек-лист рефлексии. Синтетическая заявка 15.",
+        "status": "withdrawn"
+      },
+      {
+        "id": "6f4f20bc-f165-5959-ab1f-2b1e140095ff",
+        "project_id": "670e81b5-4c06-5fe0-a2f6-4225e8167ae9",
+        "applicant_id": "22a43057-7402-5b70-91e2-85af8e0b9bfa",
+        "message": "Готов взять роль «Автор памятки» и подготовить первый вариант.",
+        "status": "pending"
+      },
+      {
+        "id": "dbdfb190-41cd-54df-a2c4-24dbaaf5f522",
+        "project_id": "670e81b5-4c06-5fe0-a2f6-4225e8167ae9",
+        "applicant_id": "8e9f0a3b-f307-5b93-bf46-4ddb2b103d3a",
+        "message": "Предлагаю проверить результат: памятка по цитированию, шесть учебных примеров и форма самопроверки. Готов участвовать в обсуждении.",
+        "status": "accepted"
+      },
+      {
+        "id": "260f8a6e-2926-5802-808a-acd98324713a",
+        "project_id": "670e81b5-4c06-5fe0-a2f6-4225e8167ae9",
+        "applicant_id": "d52280f3-ced9-5b99-89df-74902ac22d9e",
+        "message": "Хочу подключиться к теме «Академическая добросовестность»; пока нет готового образца работы.",
+        "status": "rejected"
+      },
+      {
+        "id": "28513ed0-d933-54c9-979d-94b1a6bf0429",
+        "project_id": "670e81b5-4c06-5fe0-a2f6-4225e8167ae9",
+        "applicant_id": "5b666e24-ac7d-5fdd-90d8-5963a7369782",
+        "message": "Отзываю учебную заявку: выбран другой синтетический проект.",
+        "status": "withdrawn"
+      },
+      {
+        "id": "27b8c14f-ea9e-5ae9-b131-c30d2c87a5df",
+        "project_id": "a0522f9d-ea66-500c-8aa9-6dae12e24584",
+        "applicant_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "message": "Готов выполнить этап 1 и передать его на рецензию. Синтетическая заявка.",
+        "status": "pending"
+      },
+      {
+        "id": "e5417999-b5bc-5405-8c5c-d47b70f55f18",
+        "project_id": "7bb6b4db-131e-5c2e-bc6a-0450f234d148",
+        "applicant_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "message": "Готов выполнить этап 2 и передать его на рецензию. Синтетическая заявка.",
+        "status": "accepted"
+      },
+      {
+        "id": "82481377-1ccd-54f6-8bbd-3cee5c9da8eb",
+        "project_id": "212b17a7-3d13-5c96-bd44-8bed6ad68257",
+        "applicant_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "message": "Готов выполнить этап 3 и передать его на рецензию. Синтетическая заявка.",
+        "status": "rejected"
+      },
+      {
+        "id": "2ade93f4-ed60-55fd-a95b-0cfbeb3da70d",
+        "project_id": "8ee84fc8-b3ee-52d3-8280-dcf7e2ba5aaf",
+        "applicant_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "message": "Готов выполнить этап 4 и передать его на рецензию. Синтетическая заявка.",
+        "status": "withdrawn"
+      },
+      {
+        "id": "03636b2e-14ab-59d8-8d49-ebc0bad8da9c",
+        "project_id": "c3d7a7a0-eaa9-5fac-9424-f8426f8a7d23",
+        "applicant_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "message": "Готов выполнить этап 5 и передать его на рецензию. Синтетическая заявка.",
+        "status": "pending"
+      }
+    ],
+    "hub.project_transfers": [
+      {
+        "id": "36ac37d5-b0db-5828-bcc1-d026f04a1402",
+        "project_id": "aec392f4-ef76-5d46-991e-764ec3f9b2e9",
+        "author_id": "2ccc9609-080c-58d8-b7b7-7e26ad080eda",
+        "membership_id": "c42f949b-285e-52c8-b246-55bb5818f71f",
+        "version": 1,
+        "status": "pending"
+      },
+      {
+        "id": "9af9b267-6d3a-500d-bd9f-f62a5fbc968b",
+        "project_id": "96a13b86-61bb-5266-8733-027a39c83650",
+        "author_id": "22a43057-7402-5b70-91e2-85af8e0b9bfa",
+        "membership_id": "f4c9d2c0-8716-58df-88c0-d3eab5ba60f1",
+        "version": 2,
+        "status": "closed"
       }
     ],
     "hub.notifications": [
@@ -3888,6 +5230,111 @@
         "project_id": "b83f0454-6d66-536c-966f-ddf67568f07f",
         "for_owner": true,
         "seen": false
+      },
+      {
+        "id": "1164773f-2b6c-5b68-aa04-e7a26b0fa450",
+        "recipient_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "event_id": "6f4f20bc-f165-5959-ab1f-2b1e140095ff",
+        "kind": "application",
+        "project_id": "670e81b5-4c06-5fe0-a2f6-4225e8167ae9",
+        "for_owner": true,
+        "seen": true
+      },
+      {
+        "id": "6291777d-632b-5e9a-8a7a-fadb4f2f83a5",
+        "recipient_id": "2ccc9609-080c-58d8-b7b7-7e26ad080eda",
+        "event_id": "27b8c14f-ea9e-5ae9-b131-c30d2c87a5df",
+        "kind": "application",
+        "project_id": "a0522f9d-ea66-500c-8aa9-6dae12e24584",
+        "for_owner": true,
+        "seen": false
+      }
+    ],
+    "hub.reminder_settings": [
+      {
+        "owner_id": "2ccc9609-080c-58d8-b7b7-7e26ad080eda",
+        "enabled": true,
+        "changed_at": "2026-12-21T09:00:00+03:00"
+      },
+      {
+        "owner_id": "22a43057-7402-5b70-91e2-85af8e0b9bfa",
+        "enabled": false,
+        "changed_at": "2026-12-21T09:00:00+03:00"
+      },
+      {
+        "owner_id": "8e9f0a3b-f307-5b93-bf46-4ddb2b103d3a",
+        "enabled": true,
+        "changed_at": "2026-12-21T09:00:00+03:00"
+      },
+      {
+        "owner_id": "d52280f3-ced9-5b99-89df-74902ac22d9e",
+        "enabled": true,
+        "changed_at": "2026-12-21T09:00:00+03:00"
+      },
+      {
+        "owner_id": "5b666e24-ac7d-5fdd-90d8-5963a7369782",
+        "enabled": true,
+        "changed_at": "2026-12-21T09:00:00+03:00"
+      },
+      {
+        "owner_id": "3afab97f-477c-57f4-bc48-ed312690dfb0",
+        "enabled": true,
+        "changed_at": "2026-12-21T09:00:00+03:00"
+      },
+      {
+        "owner_id": "c02d2d21-37a6-5031-b145-52992e44069e",
+        "enabled": true,
+        "changed_at": "2026-12-21T09:00:00+03:00"
+      },
+      {
+        "owner_id": "c043e69f-a030-55e1-bde1-565c703586e9",
+        "enabled": true,
+        "changed_at": "2026-12-21T09:00:00+03:00"
+      },
+      {
+        "owner_id": "b7a7c7b3-bef9-5e7b-8bb1-8b8d1dd19eb8",
+        "enabled": true,
+        "changed_at": "2026-12-21T09:00:00+03:00"
+      },
+      {
+        "owner_id": "ec583424-77bc-5579-9104-b23915dce227",
+        "enabled": true,
+        "changed_at": "2026-12-21T09:00:00+03:00"
+      },
+      {
+        "owner_id": "25cfd724-ab0d-596d-9fcb-2293d719e256",
+        "enabled": true,
+        "changed_at": "2026-12-21T09:00:00+03:00"
+      },
+      {
+        "owner_id": "eb2e1044-a420-5193-829d-83bc0a2a5ee4",
+        "enabled": true,
+        "changed_at": "2026-12-21T09:00:00+03:00"
+      },
+      {
+        "owner_id": "6f25e6b9-6489-56c6-935e-2cff7dc380bc",
+        "enabled": true,
+        "changed_at": "2026-12-21T09:00:00+03:00"
+      },
+      {
+        "owner_id": "2ab28cf6-b7cb-57c7-8a03-e7fa2456c58d",
+        "enabled": true,
+        "changed_at": "2026-12-21T09:00:00+03:00"
+      },
+      {
+        "owner_id": "38ba8066-42f9-5e97-9f2f-2920f06cc7b6",
+        "enabled": true,
+        "changed_at": "2026-12-21T09:00:00+03:00"
+      },
+      {
+        "owner_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "enabled": true,
+        "changed_at": "2026-12-21T09:00:00+03:00"
+      },
+      {
+        "owner_id": "2844c31f-6859-5c50-bcb8-a4f816ff535c",
+        "enabled": false,
+        "changed_at": "2026-12-21T09:00:00+03:00"
       }
     ],
     "hub.meetings": [
@@ -4055,6 +5502,17 @@
         "staff_comment": "Уточнить критерии готовности до начала апробации.",
         "archived": true,
         "request_id": "3a41f2c3-7e06-55c7-8d38-d854f1876924"
+      },
+      {
+        "id": "72ecd5ed-73d1-59b9-a803-aafac2b6e876",
+        "employee_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "author_id": "db4b621b-89c7-5888-ab52-5b76d0cc01c4",
+        "plan_id": "c93f4fd9-24c7-52b5-801b-61f8857d61c6",
+        "meeting_date": "2026-12-05",
+        "agreements": "Согласован результат — памятка по цитированию, шесть учебных примеров и форма самопроверки. Следующий шаг: Январь: примеры; март: мастерская; май: анализ обратной связи.",
+        "staff_comment": "Согласовать нагрузку команды и оставить один основной результат.",
+        "archived": true,
+        "request_id": "704c7879-4717-5ccd-a904-ee90bdd9989f"
       }
     ],
     "hub.outcome_sets": [
@@ -4102,6 +5560,9 @@
       },
       {
         "meeting_id": "95378d66-0891-53f6-afc7-aaed4cc7cba7"
+      },
+      {
+        "meeting_id": "72ecd5ed-73d1-59b9-a803-aafac2b6e876"
       }
     ],
     "hub.outcome_drafts": [
@@ -4344,6 +5805,22 @@
             "card_id": null
           }
         ]
+      },
+      {
+        "meeting_id": "72ecd5ed-73d1-59b9-a803-aafac2b6e876",
+        "version": 1,
+        "lines": [
+          {
+            "kind": "recommendation",
+            "text": "Доработать результат — памятка по цитированию, шесть учебных примеров и форма самопроверки",
+            "responsible": "employee",
+            "due_date": "2027-09-26",
+            "status": "open",
+            "track": "learning",
+            "reason": "Для следующего цикла требуется проверить результат по теме «Академическая добросовестность».",
+            "card_id": null
+          }
+        ]
       }
     ],
     "hub.outcome_line_keys": [
@@ -4436,6 +5913,12 @@
         "version": 1,
         "position": 0,
         "line_id": "34972f18-9f2b-5695-9756-8bc750517b4e"
+      },
+      {
+        "meeting_id": "72ecd5ed-73d1-59b9-a803-aafac2b6e876",
+        "version": 1,
+        "position": 0,
+        "line_id": "c301338e-d74b-5a2c-a3dd-433da29ce537"
       }
     ],
     "hub.outcome_releases": [
@@ -4755,6 +6238,13 @@
         "start_year": 2027,
         "note": "",
         "revision": 0
+      },
+      {
+        "id": "2033da51-ab80-5796-b742-f712682fc7ee",
+        "owner_id": "b4d92aac-8341-5a76-8b01-a7afdf402596",
+        "start_year": 2027,
+        "note": "",
+        "revision": 0
       }
     ],
     "hub.plan_deliveries": [
@@ -4917,7 +6407,7 @@
       "meeting_id": "d6547465-89a9-5bcf-9786-44b3f8d62722",
       "release_id": "8bc5bcd3-c3d4-54ee-a7b1-5c6401d28f4e",
       "next_year_draft_id": "2754d5eb-99dc-5ef4-a25d-a785e4fb429d",
-      "card_id": "9cb781ba-5276-583e-aa4d-83e2124b5c0d",
+      "card_id": "edea916c-e37f-421c-9bf4-6602f966c7a8",
       "profile_case": "empty_skills",
       "plan_case": "filled"
     },
@@ -4936,7 +6426,7 @@
       "meeting_id": "ecd94715-d8a4-52c5-83e1-47c5dd0ca086",
       "release_id": "e865075f-a1bb-5f95-aae9-d08173d8d711",
       "next_year_draft_id": "a28e62e7-6eb7-5b64-b603-c2b664fdeb5a",
-      "card_id": "edea916c-e37f-421c-9bf4-6602f966c7a8",
+      "card_id": "523a01e8-5622-4cee-86d0-804ab48ea46b",
       "profile_case": "filled",
       "plan_case": "filled"
     },
@@ -4955,7 +6445,7 @@
       "meeting_id": "ad6211f2-a0c8-50db-9681-4dc330337b54",
       "release_id": "272ba08a-0344-55a9-ac12-72f050dc6e52",
       "next_year_draft_id": "0eeb05e8-688c-544f-9877-23467b6a3531",
-      "card_id": "523a01e8-5622-4cee-86d0-804ab48ea46b",
+      "card_id": "7dd49bab-47c1-4498-86be-9fbab6d1681d",
       "profile_case": "empty_skills",
       "plan_case": "filled"
     },
@@ -4974,7 +6464,7 @@
       "meeting_id": "729a0a7e-e793-5379-9c35-1ace8fff1253",
       "release_id": "e2b6d63a-0bc0-5064-ac65-8e2435533952",
       "next_year_draft_id": "89d03bdc-19ea-56a8-9fa6-c0ce676550d8",
-      "card_id": "7dd49bab-47c1-4498-86be-9fbab6d1681d",
+      "card_id": "f7cf6121-d79a-475b-a127-85ec8d03ceab",
       "profile_case": "filled",
       "plan_case": "filled"
     },
@@ -4993,7 +6483,7 @@
       "meeting_id": "881bb1e9-a2ba-5961-83d3-dc558a71ee3b",
       "release_id": "688d38ef-c77f-52e2-90f4-524520e2f9f2",
       "next_year_draft_id": "5e94e33b-0383-5d55-b42b-dbe027febd2a",
-      "card_id": "f7cf6121-d79a-475b-a127-85ec8d03ceab",
+      "card_id": "468f4245-5ab8-4c27-99cf-40aa9803a579",
       "profile_case": "filled",
       "plan_case": "filled"
     },
@@ -5012,7 +6502,7 @@
       "meeting_id": "70b9c54e-934d-507d-ae5a-460860d741e1",
       "release_id": "bd9ced49-cbd9-5447-a1ce-942c239743e0",
       "next_year_draft_id": "60ee9092-3b9d-5e4d-8dbf-ebae0b5236de",
-      "card_id": "468f4245-5ab8-4c27-99cf-40aa9803a579",
+      "card_id": "b9865c1c-e097-4521-8e2e-c765b6256b8b",
       "profile_case": "filled",
       "plan_case": "filled"
     },
@@ -5031,7 +6521,7 @@
       "meeting_id": "c064a643-6683-5f6e-ba19-20223ad75013",
       "release_id": "acf0b4bc-aeb0-5820-975a-7ebac01ab57f",
       "next_year_draft_id": "c2da1c73-cee3-54e9-97e3-46b954403289",
-      "card_id": "b9865c1c-e097-4521-8e2e-c765b6256b8b",
+      "card_id": "ce019ce1-80dc-4da6-aa1b-f402ecff7bcf",
       "profile_case": "empty_skills",
       "plan_case": "filled"
     },
@@ -5050,7 +6540,7 @@
       "meeting_id": "77f62d6d-8c00-5322-b671-768a9ec3e28f",
       "release_id": "192d80b3-50ea-54ba-9688-d5570d9d65ba",
       "next_year_draft_id": "d05b7a88-bfdd-51cb-8db3-0ab44976a5af",
-      "card_id": "ce019ce1-80dc-4da6-aa1b-f402ecff7bcf",
+      "card_id": "9cb781ba-5276-583e-aa4d-83e2124b5c0d",
       "profile_case": "filled",
       "plan_case": "filled"
     },
@@ -5069,7 +6559,7 @@
       "meeting_id": "2be6cb77-e1d7-53be-8c77-270ab7942d1f",
       "release_id": "d642a2c0-ace0-5c66-a937-aad386c74fda",
       "next_year_draft_id": "387ea7c9-3041-5936-8457-f8bf74a7fa53",
-      "card_id": "59ca7c4a-97e6-5aa0-b5f6-313a9f102bd1",
+      "card_id": "82967b42-ebed-5a36-9be1-78d8d1ea6f8c",
       "profile_case": "filled",
       "plan_case": "filled"
     },
@@ -5088,7 +6578,7 @@
       "meeting_id": "851b6ee4-e865-5b92-a4d9-d90993aeda2b",
       "release_id": null,
       "next_year_draft_id": "9bd12fd5-ba94-5fd5-8559-195e171cf87b",
-      "card_id": "9cb781ba-5276-583e-aa4d-83e2124b5c0d",
+      "card_id": "6b751567-9f7c-5612-9b46-d8d16d550231",
       "profile_case": "filled",
       "plan_case": "filled"
     },
@@ -5107,7 +6597,7 @@
       "meeting_id": "9a4a5cf1-3b8f-5539-a9be-a06da6308495",
       "release_id": null,
       "next_year_draft_id": "f426d30b-fa64-5bd1-bc33-8ba6a0e25c92",
-      "card_id": null,
+      "card_id": "a6861516-d5e7-5aee-b7f0-89dace9c7127",
       "profile_case": "empty_skills",
       "plan_case": "filled"
     },
@@ -5126,9 +6616,9 @@
       "meeting_id": "187cac59-a5ea-5b72-a3fb-35bbd5776bff",
       "release_id": null,
       "next_year_draft_id": "861e2fc4-8b8e-58cb-8a9d-d7eeb8d2c557",
-      "card_id": null,
+      "card_id": "48ad8f96-31e4-55a7-a448-4c5b9c6db94e",
       "profile_case": "filled",
-      "plan_case": "empty"
+      "plan_case": "no_activities"
     },
     {
       "code": "SYN-14",
@@ -5145,9 +6635,9 @@
       "meeting_id": "056ddce2-6dd0-5ef9-a57e-1a0e2a48ff04",
       "release_id": null,
       "next_year_draft_id": "a52070b3-2e3d-599b-a0d9-3afdf1ca2934",
-      "card_id": null,
+      "card_id": "57879a33-55bb-5fbf-8ea1-f86871954685",
       "profile_case": "filled",
-      "plan_case": "empty"
+      "plan_case": "no_activities"
     },
     {
       "code": "SYN-15",
@@ -5164,9 +6654,60 @@
       "meeting_id": "95378d66-0891-53f6-afc7-aaed4cc7cba7",
       "release_id": null,
       "next_year_draft_id": "5a08510b-7e8c-5fbf-889c-65cbe7a9ae1d",
-      "card_id": null,
+      "card_id": "edd35b8c-ac96-5b33-981a-91a6e533f6ab",
       "profile_case": "filled",
-      "plan_case": "empty"
+      "plan_case": "no_activities"
+    },
+    {
+      "code": "SYN-16",
+      "teacher_subject": "teacher-heavy",
+      "supervisor_subject": "supervisor-a",
+      "teacher_name": "Преподаватель Р",
+      "supervisor_name": "Руководитель А",
+      "plan_id": "c93f4fd9-24c7-52b5-801b-61f8857d61c6",
+      "task_code": "syn-task-16",
+      "capacity": 3,
+      "occupied": 0,
+      "seat_case": "free",
+      "project_id": "670e81b5-4c06-5fe0-a2f6-4225e8167ae9",
+      "meeting_id": "72ecd5ed-73d1-59b9-a803-aafac2b6e876",
+      "release_id": null,
+      "next_year_draft_id": "2033da51-ab80-5796-b742-f712682fc7ee",
+      "card_id": "c7aca2ca-4a79-5a62-9f41-dd1bfecfa9c2",
+      "profile_case": "empty_skills",
+      "plan_case": "no_activities"
+    }
+  ],
+  "evidence_events": [
+    {
+      "event": {
+        "delivery_id": "5481b097-7f2b-5b43-b2a3-41c42d513f80",
+        "basis_id": "3204e1e1-11d3-5c6f-8df1-25c07915f4dd",
+        "owner_id": "2ccc9609-080c-58d8-b7b7-7e26ad080eda",
+        "participation_id": "ec63c2f5-7ebb-5d11-87ce-41cd7d76081b",
+        "catalog": "internal",
+        "version": 1,
+        "action": "confirm",
+        "edition_id": "869c1925-f2fe-5ef5-9c22-aec81d961d4d",
+        "role": "участник",
+        "disputed": false
+      },
+      "reviewer_id": null
+    },
+    {
+      "event": {
+        "delivery_id": "9193072f-787f-5c92-b5f2-cb692126ec2a",
+        "basis_id": "a076d210-c17f-5a37-acac-029c1375a65e",
+        "owner_id": "eb2e1044-a420-5193-829d-83bc0a2a5ee4",
+        "participation_id": "ad53d380-349d-5559-914e-0aba48768267",
+        "catalog": "external",
+        "version": 1,
+        "action": "confirm",
+        "edition_id": "6d3aff78-469e-5dc9-bd13-168f4786aefb",
+        "role": "участник",
+        "disputed": true
+      },
+      "reviewer_id": "6c0289d5-4247-530f-82e9-a8473ece9436"
     }
   ]
 }
