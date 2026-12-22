@@ -1,0 +1,24 @@
+# One HTTPS entry point for both stands on the VM. With a domain name (e.g. hub.example.itmo.ru)
+# Caddy obtains and renews the certificate itself and redirects HTTP to HTTPS.
+# The stand containers join the fttc-edge network as prod-app and dev-app.
+(common) {
+	encode zstd gzip
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		X-Frame-Options DENY
+		-Server
+	}
+}
+
+{$FTTC_SITE_ADDRESS} {
+	import common
+	reverse_proxy prod-app:8000
+}
+
+# Pull requests take turns on dev; it holds fictional data only and stays out of search engines.
+{$FTTC_DEV_SITE_ADDRESS} {
+	import common
+	header X-Robots-Tag "noindex, nofollow"
+	reverse_proxy dev-app:8000
+}
