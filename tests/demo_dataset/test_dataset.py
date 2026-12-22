@@ -231,8 +231,9 @@ class DatabaseChecks(unittest.TestCase):
             removable_card_ids = [value for value in card_ids if value not in preserved_catalog_ids]
             achievement_ids = [row['id'] for row in data['tables']['hub.manual_achievements']]
             if basis_ids:
-                for table in ('outbox','grants','reviews','history','deliveries','sources'):
+                for table in ('outbox','grants','reviews','history','deliveries'):
                     conn.execute(text(f'DELETE FROM evidence.{table} WHERE basis_id = ANY(:ids)'),{'ids':basis_ids})
+                conn.execute(text('DELETE FROM evidence.sources WHERE id = ANY(:ids)'),{'ids':basis_ids})
             if owner_ids:
                 conn.execute(text('DELETE FROM evidence.links WHERE owner_id = ANY(:ids)'),{'ids':owner_ids})
                 conn.execute(text('DELETE FROM evidence.results WHERE owner_id = ANY(:ids)'),{'ids':owner_ids})
@@ -360,7 +361,7 @@ class DatabaseChecks(unittest.TestCase):
             conn.execute(text('UPDATE hub.projects SET title=:title WHERE id=:id'),
                 {'id':case_a['project_id'],'title':'SYN: ручная правка оператора'})
         self.assertEqual(sum(load(data,config,True)['inserted'].values()),0)
-        with engine.connect() as conn:
+        with engine.begin() as conn:
             self.assertEqual(conn.scalar(text('SELECT title FROM hub.projects WHERE id=:id'),
                 {'id':case_a['project_id']}),'SYN: ручная правка оператора')
             for case in first['cases']:
