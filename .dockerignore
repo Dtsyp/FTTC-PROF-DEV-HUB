@@ -1,0 +1,11 @@
+.git
+.github
+.venv
+**/__pycache__
+.env
+deploy/.env
+local.toml
+frontend/node_modules
+app/static/catalogs
+docs
+tests
