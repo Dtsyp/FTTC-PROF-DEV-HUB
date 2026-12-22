@@ -32,3 +32,7 @@ jobs:
           trap 'kill "$server_pid"' EXIT
           curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-connrefused http://127.0.0.1:8000/ > /dev/null
           python -m unittest discover -s tests/web -v
+      - name: Validate reproducible synthetic demo data
+        run: |
+          python -m app.demo_dataset check docs/demo/synthetic-v1.json
+          python -m unittest discover -s tests/demo_dataset -v

@@ -78,6 +78,10 @@ jobs:
         run: |
           python -m alembic upgrade head
           python -m alembic current --check-heads
+      - name: Test full synthetic dataset load against disposable PostgreSQL
+        env:
+          FTTC_DATASET_TESTS: '1'
+        run: python -m unittest discover -s tests/demo_dataset -v
       - name: Run all API and integration suites
         shell: bash
         run: |
