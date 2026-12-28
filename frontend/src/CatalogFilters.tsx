@@ -4,6 +4,7 @@ import { Alert, Button, Input, Select, Tag } from 'antd';
 import { RotateCcw, Search } from 'lucide-react';
 import type { List, SearchParams } from './catalogApi';
 import { catalogNames, periodNames } from './labels';
+import { offline } from './session';
 import './catalogFilters.css';
 
 const missing = 'none';
@@ -27,12 +28,14 @@ export function catalogFilters(search: string, query: string) {
   const to = params.get('to') ?? '';
   const types = [...new Set(params.getAll('type'))];
   const tracks = [...new Set(params.getAll('track'))];
+  const order = params.get('sort');
+  const sort = order === 'relevance' || order === 'title' ? order : 'date';
   const error = !validDay(from) || !validDay(to) ? 'Проверьте даты начала и окончания периода.'
     : from && to && from > to ? 'Дата окончания не может быть раньше начала периода.'
     : dates === 'unknown' && (from || to) ? 'Для поиска без даты очистите границы периода.' : '';
 
   const request: SearchParams = {
-    q: query.trim(), kind, favorites, dates: dates || null,
+    q: query.trim(), sort, kind, favorites, dates: dates || null,
     starts_on: from || null, ends_on: to || null, types, tracks,
   };
 
@@ -44,7 +47,7 @@ export function catalogFilters(search: string, query: string) {
     }
     return { search: next.toString() };
   }
-  return { kind, favorites, dates, from, to, query, types, tracks, error, url, request } as const;
+  return { kind, favorites, dates, from, to, query, types, tracks, sort, error, url, request } as const;
 }
 
 type Filters = ReturnType<typeof catalogFilters>;
@@ -52,7 +55,7 @@ type Filters = ReturnType<typeof catalogFilters>;
 export function CatalogFilters({ filters, data, history }: {
   filters: Filters; data: Pick<List, 'types' | 'track_names'>; history: ReturnType<typeof useCatalogHistory>;
 }) {
-  const { kind, favorites, dates, from, to, query, types, tracks, error, url } = filters;
+  const { kind, favorites, dates, from, to, query, types, tracks, sort, error, url } = filters;
   const navigate = useNavigate();
   // Consecutive date edits may arrive before the first navigation renders.
   const update = (changes: Parameters<Filters['url']>[0]) => {
@@ -70,13 +73,19 @@ export function CatalogFilters({ filters, data, history }: {
     ...types.map(type => type === missing ? 'Тип не указан' : type),
     ...tracks.map(code => code === missing ? 'Трек не указан'
       : Object.hasOwn(data.track_names, code) ? data.track_names[code] : code),
+    sort !== 'date' && (sort === 'title' ? 'По названию' : 'По релевантности'),
   ].filter(Boolean);
   return <section className="panel discovery" aria-label="Фильтры каталога">
     <div className="discovery-fields">
-      <label className="search-title">Поиск по названию
-        <Input prefix={<Search size={17} />} maxLength={300} placeholder="Одно или несколько слов" value={query}
+      <label className="search-title">Поиск по карточкам
+        <Input prefix={<Search size={17} />} maxLength={300} placeholder="Название, тип, трек, место или формат" value={query}
           onChange={event => history.input(event.target.value)} onBlur={history.finishInput} allowClear />
       </label>
+      <label>Сортировка<select aria-label="Сортировка" value={sort} onChange={event => update({ sort: event.target.value === 'date' ? '' : event.target.value })}>
+        <option value="date">По датам</option>
+        <option value="relevance">По релевантности</option>
+        <option value="title">По названию</option>
+      </select></label>
       <div className="facet"><span>Тип возможности</span>
         <Select mode="multiple" virtual={false} showSearch={{ optionFilterProp: 'label' }}
           aria-label="Тип возможности" placeholder="Все типы" allowClear
@@ -99,6 +108,7 @@ export function CatalogFilters({ filters, data, history }: {
       <label>По дату включительно<Input type="date" value={to} aria-invalid={!!error}
         onChange={event => update({ to: event.target.value, dates: dates === 'unknown' ? '' : dates })} /></label>
     </div>
+    {offline && <p>В автономном прототипе поиск работает по словам без учёта словоформ.</p>}
     {error && <Alert role="alert" type="error" title={error} />}
     {active.length > 0 && <div className="active-filters">
       <div className="tags" aria-label="Активные фильтры">{active.map((label, i) =>

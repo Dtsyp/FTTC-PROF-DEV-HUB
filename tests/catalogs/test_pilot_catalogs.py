@@ -158,6 +158,198 @@ class PilotCatalogTest(unittest.TestCase):
                         {"starts_on": "2027-02-12", "ends_on": "2027-02-11"}, {"can_edit": True}):
             self.assertEqual(reader.post(SEARCH, data=invalid).status, 422)
 
+    def test_full_text_public_fields_morphology_sorting_and_current_version(self):
+        editor = self.context("editor").request
+        reader = self.context("teacher-a").request
+        first_fields = INTERNAL | {"title":"Педагогические мастерские", "venue":"Writing workshops",
+            "event_format":"Дистанционные занятия", "card_type":"Курс", "tracks":["learning"]}
+        second_fields = EXTERNAL | {"title":"Академическая практика", "venue":"Педагогические дискуссии",
+            "event_format":"Очно", "card_type":"Семинар", "tracks":["extra_1"]}
+        first = self.create(editor, first_fields)
+        second = self.create(editor, second_fields)
+        draft = self.create(editor, INTERNAL | {"venue":"Скрытыйнеопубликованныйтекст"})
+        for key in (first,second):
+            self.publish(editor,key)
+        def find(**filters):
+            reply = reader.post(SEARCH,data=filters)
+            self.assertEqual(reply.status,200,reply.text())
+            data = reply.json()
+            self.assertEqual(data['total'],len(data['items']))
+            self.assertTrue(all('document' not in row and 'review' not in row for row in data['items']))
+            return [row['id'] for row in data['items']]
+        self.assertEqual(find(q="дистанционный"),[first])
+        self.assertEqual(find(q="workshop"),[first])
+        self.assertEqual(find(q="курс learning"),[first])
+        self.assertEqual(find(q="педагогический",sort="relevance"),[first,second])
+        self.assertEqual(find(q="педагогический",sort="title"),[second,first])
+        self.assertEqual(find(q="педагогический",kind="external",types=["Курс","Семинар"],tracks=["extra_1"]),[second])
+        self.assertEqual(find(q="Скрытыйнеопубликованныйтекст"),[])
+        self.assertEqual(find(q="SYN-EDITOR"),[])
+        self.assertEqual(reader.get(API+'/'+draft).status,404)
+        response = self.replace(editor,API+'/'+first,first_fields | {"venue":"Новая аудитория"})
+        self.assertEqual(response.status,200,response.text())
+        self.assertEqual(find(q="workshop"),[])
+        self.assertEqual(find(q="новой аудитории"),[first])
+        self.publish(editor,first,False)
+        self.assertEqual(find(q="новой аудитории"),[])
+        self.assertEqual(reader.get(API+'/'+first).status,404)
+        self.assertEqual(reader.post(SEARCH,data={"sort":"unsafe"}).status,422)
+
+    def test_full_text_ui_sort_and_back_restores_search(self):
+        editor = self.context("editor").request
+        for title in ("Языковая мастерская", "Академическая мастерская"):
+            key = self.create(editor,INTERNAL | {"title":title,"venue":"Поисковыйпрактикум"})
+            self.publish(editor,key)
+        context = self.context("teacher-a")
+        page = context.new_page()
+        page.goto(BASE+'/catalogs')
+        search = page.get_by_label('Поиск по карточкам')
+        search.fill('Поисковыйпрактикум')
+        rows = page.locator('.catalog-result h2 a')
+        expect(rows).to_have_count(2)
+        page.get_by_label('Сортировка',exact=True).select_option('title')
+        expect(rows).to_have_text(['Академическая мастерская','Языковая мастерская'])
+        self.assertIn('sort=title',page.url)
+        self.assertNotIn('Поисковыйпрактикум',page.url)
+        rows.first.click()
+        page.get_by_role('link',name='К каталогу',exact=True).click()
+        expect(search).to_have_value('Поисковыйпрактикум')
+        expect(page.get_by_label('Сортировка',exact=True)).to_have_value('title')
+        expect(rows).to_have_text(['Академическая мастерская','Языковая мастерская'])
+
+    def test_bilingual_synonyms_keep_word_forms_ranking_filters_and_visibility(self):
+        editor = self.context('editor').request
+        reader = self.context('teacher-a').request
+        originals = INTERNAL | {'title':'Workshop для преподавателей','card_type':'Курс',
+            'tracks':['learning'],'event_format':'Online'}
+        english = self.create(editor,originals)
+        russian = self.create(editor,EXTERNAL | {'title':'Методические воркшопы','card_type':'Семинар',
+            'tracks':['extra_1'],'event_format':'Офлайн'})
+        venue = self.create(editor,INTERNAL | {'title':'Курс оценивания','venue':'Writing workshops','card_type':'Курс'})
+        unrelated = self.create(editor,EXTERNAL | {'title':'Встреча лингвистов','card_type':'Конференция'})
+        webinar = self.create(editor,EXTERNAL | {'title':'Вебинар по оцениванию','card_type':'Вебинар'})
+        grant = self.create(editor,INTERNAL | {'title':'Гранты и стажировки','card_type':'Грант'})
+        hidden = self.create(editor,INTERNAL | {'title':'Воркшоп в черновике'})
+        for key in (english,russian,venue,unrelated,webinar,grant):
+            self.publish(editor,key)
+        def find(q,**filters):
+            response = reader.post(SEARCH,data={'q':q,'sort':'relevance'} | filters)
+            self.assertEqual(response.status,200,response.text())
+            data = response.json()
+            self.assertEqual(data['total'],len(data['items']))
+            return [row['id'] for row in data['items']]
+        for word in ('воркшоп','ВОРКШОП','воркшопы','воркшопов','workshop','workshops'):
+            with self.subTest(word=word):
+                result = find(word)
+                self.assertEqual(set(result),{english,russian,venue})
+                self.assertLess(result.index(english),result.index(venue))
+                self.assertLess(result.index(russian),result.index(venue))
+        self.assertEqual(find('воркшоп online'),[english])
+        self.assertEqual(find('workshops офлайн'),[russian])
+        self.assertEqual(find('воркшоп несуществующийтермин'),[])
+        self.assertEqual(find('ворк'),[russian])
+        self.assertEqual(find('workshop',kind='external',types=['Семинар'],tracks=['extra_1']),[russian])
+        self.assertEqual(set(find('course воркшоп')),{english,venue})
+        self.assertEqual(find('seminar'),[russian])
+        self.assertEqual(find('conference'),[unrelated])
+        self.assertEqual(find('webinars'),[webinar])
+        self.assertEqual(find('grant internships'),[grant])
+        self.assertEqual(reader.get(API+'/'+hidden).status,404)
+        response = self.replace(editor,API+'/'+english,originals | {'event_format':'Очно'})
+        self.assertEqual(response.status,200,response.text())
+        self.assertEqual(find('воркшоп online'),[])
+        self.publish(editor,russian,False)
+        self.assertEqual(set(find('workshops')),{english,venue})
+
+    def test_full_text_equal_titles_keep_editions_and_stable_order_with_missing_dates(self):
+        editor = self.context('editor').request
+        reader = self.context('teacher-a').request
+        title = 'Практики преподавания с одинаковым названием'
+        ids = []
+        sources = {}
+        for offset in (3,1,1,-1,None,None):
+            fields = INTERNAL if len(ids) % 2 == 0 else EXTERNAL
+            source = f'https://example.invalid/editions/{len(ids)}'
+            key = self.create(editor,fields | {'title':title,'source_url':source,
+                'venue':'Workshop','starts_on':(self.today+timedelta(days=offset)).isoformat() if offset is not None else None})
+            ids.append(key)
+            sources[key] = source
+            self.publish(editor,key)
+        expected = sorted(ids[1:3]) + [ids[0],ids[3]] + sorted(ids[4:])
+        for order in ('date','title','relevance'):
+            for _ in range(3):
+                with self.subTest(order=order):
+                    reply = reader.post(SEARCH,data={'q':'воркшоп','sort':order})
+                    self.assertEqual(reply.status,200,reply.text())
+                    data = reply.json()
+                    self.assertEqual(data['total'],6)
+                    self.assertEqual([row['id'] for row in data['items']],expected)
+                    self.assertEqual({row['id']:row['source_url'] for row in data['items']},sources)
+        for key in ids:
+            detail = reader.get(API+'/'+key)
+            self.assertEqual(detail.status,200)
+            self.assertEqual(detail.json()['source_url'],sources[key])
+
+    def test_full_text_cached_filter_and_late_reply_do_not_restore_obsolete_result(self):
+        editor = self.context('editor').request
+        for action in ('edit','withdraw'):
+            with self.subTest(action=action):
+                fields = INTERNAL | {'title':'Проверка актуальности карточки','venue':'Writing workshops'}
+                key = self.create(editor,fields)
+                self.publish(editor,key)
+                page = self.context('teacher-a').new_page()
+                page.goto(BASE+'/catalogs')
+                page.get_by_label('Поиск по карточкам').fill('воркшоп')
+                rows = page.locator('.catalog-result')
+                expect(rows).to_have_count(1)
+                held = []
+                def hold_old(route):
+                    held.append((route,route.fetch()))
+                    page.evaluate('window.oldSearchCaptured = true')
+                page.route(BASE+SEARCH,hold_old,times=1)
+                page.get_by_role('button',name='Обновить',exact=True).click()
+                page.wait_for_function('window.oldSearchCaptured === true')
+                old_route, old_reply = held[0]
+                self.assertEqual([row['id'] for row in old_reply.json()['items']],[key])
+                if action == 'edit':
+                    reply = self.replace(editor,API+'/'+key,fields | {'venue':'Другая площадка'})
+                    self.assertEqual(reply.status,200,reply.text())
+                    self.assertGreater(reply.json()['version'],old_reply.json()['items'][0]['version'])
+                else:
+                    self.publish(editor,key,False)
+                order = page.get_by_label('Сортировка',exact=True)
+                with page.expect_event('requestfailed',predicate=lambda request:
+                        request.url == BASE+SEARCH and request.post_data_json.get('sort') == 'date') as cancelled:
+                    with page.expect_response(lambda response: response.url == BASE+SEARCH
+                            and response.request.post_data_json.get('sort') == 'title'):
+                        order.select_option('title')
+                self.assertIn('ERR_ABORTED',cancelled.value.failure or '')
+                expect(rows).to_have_count(0)
+                expect(page.locator('.count')).to_contain_text('· 0')
+                # Release the stale response after a newer search has finished.
+                # Its cancelled request must not restore the old row or count.
+                old_route.fulfill(response=old_reply)
+                page.evaluate('() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))')
+                expect(rows).to_have_count(0)
+                expect(page.locator('.count')).to_contain_text('· 0')
+                fresh = []
+                page.route(BASE+SEARCH,lambda route:fresh.append(route),times=1)
+                with page.expect_request(BASE+SEARCH):
+                    order.select_option('date')
+                # Return to the exact previously displayed query; gcTime=0 must
+                # discard it and require a new response before showing rows/counts.
+                expect(rows).to_have_count(0)
+                expect(page.locator('.count')).to_have_count(0)
+                fresh[0].continue_()
+                expect(page.locator('.count')).to_contain_text('· 0')
+                page.evaluate('() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))')
+                expect(rows).to_have_count(0)
+                expect(page.locator('.count')).to_contain_text('· 0')
+                if action == 'withdraw':
+                    self.assertEqual(page.request.get(API+'/'+key).status,404)
+                page.unroute_all(behavior='ignoreErrors')
+                page.close()
+
     def test_server_search_late_response_and_retry(self):
         editor = self.context("editor").request
         first = self.create(editor, INTERNAL | {"title": "SYN-43 Первый"})
@@ -171,7 +363,7 @@ class PilotCatalogTest(unittest.TestCase):
         rows = page.locator(".catalog-result")
         expect(rows.filter(has_text="SYN-43 Второй")).to_be_visible()
         self.assertEqual([r.url for r in requests], [BASE + SEARCH])
-        search = page.get_by_label("Поиск по названию")
+        search = page.get_by_label("Поиск по карточкам")
         field = search.element_handle()
         held = []
 
@@ -235,7 +427,7 @@ class PilotCatalogTest(unittest.TestCase):
         page.set_viewport_size({"width": 390, "height": 740})
         page.clock.install()
         page.goto("/catalogs")
-        search = page.get_by_label("Поиск по названию")
+        search = page.get_by_label("Поиск по карточкам")
         expect(page.locator(".count")).to_be_visible()
         rows = page.locator(".catalog-result")
         traffic = []
@@ -333,7 +525,7 @@ class PilotCatalogTest(unittest.TestCase):
         draft = self.create(ctx.request, INTERNAL)
         page = ctx.new_page()
         page.goto("/catalogs")
-        search = page.get_by_label("Поиск по названию")
+        search = page.get_by_label("Поиск по карточкам")
         with page.expect_response(BASE + SEARCH):
             search.press_sequentially("мастерская")
         item = page.locator(f'a[href="/catalogs/{draft}"]')
@@ -366,7 +558,7 @@ class PilotCatalogTest(unittest.TestCase):
         page.goto("/catalogs")
         item = page.get_by_role("link", name=INTERNAL["title"], exact=True)
         expect(item).to_be_visible()
-        search = page.get_by_label("Поиск по названию")
+        search = page.get_by_label("Поиск по карточкам")
         search.fill("Весенняя")
         field = search.element_handle()
         dates = page.get_by_role("combobox", name="Даты", exact=True)

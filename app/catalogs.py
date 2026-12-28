@@ -1,6 +1,8 @@
 """Manually curated catalog cards and their publication lifecycle."""
+import json
 import re
 from datetime import date
+from pathlib import Path
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
@@ -20,6 +22,11 @@ from .scope import SessionQuery, session_query
 
 
 CatalogKind = Literal["internal", "external"]
+# Reviewed, bidirectional equivalents; never infer links between different event types.
+CATALOG_SYNONYMS = json.dumps([
+    {"words": " ".join(group), "alternatives": " | ".join(group)}
+    for group in json.loads(Path(__file__).with_name("catalog_synonyms.json").read_text(encoding="utf-8"))
+], ensure_ascii=False)
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300,
                                          pattern=r"^[^\x00]*$")]
 
@@ -103,6 +110,7 @@ FilterValue = Annotated[str, StringConstraints(min_length=1, max_length=100, pat
 class CatalogSearch(BaseModel):
     model_config = ConfigDict(extra="forbid")
     q: str = Field(default="", max_length=300, pattern=r"^[^\x00]*$")
+    sort: Literal["date", "relevance", "title"] = "date"
     kind: CatalogKind | None = None
     favorites: bool = Field(default=False, strict=True)
     dates: Literal["current", "past", "unknown"] | None = None
@@ -184,9 +192,41 @@ def find_cards(query: SessionQuery, filters: CatalogSearch) -> dict:
     # pg_c_utf8 (PostgreSQL 17) gives consistent Cyrillic case mapping even under C.
     result = query.one(f"""
         SELECT viewer.id, viewer.can_edit, coalesce({TRACK_NAMES}, '{{}}') AS track_names, ARRAY(
-            SELECT to_jsonb(card) FROM (
-                SELECT {CARD_COLUMNS}, rev.card_type, coalesce(rev.tracks, '{{}}') AS tracks
-                FROM hub.catalog_cards item {LABEL_JOIN} WHERE {VISIBLE}
+            WITH synonym_rules AS MATERIALIZED (
+                SELECT to_tsvector('russian', phrase.words) || to_tsvector('english', phrase.words) AS document,
+                       to_tsquery('russian', phrase.alternatives) || to_tsquery('english', phrase.alternatives) AS query
+                FROM jsonb_to_recordset(CAST(:synonyms AS jsonb)) AS phrase(words text, alternatives text)
+            ), tokens AS MATERIALIZED (
+                SELECT original.word, original.query || coalesce((
+                    SELECT CAST(string_agg('(' || rule.query::text || ')', ' | ') AS tsquery)
+                    FROM synonym_rules rule WHERE rule.document @@ original.query
+                ), ''::tsquery) AS query
+                FROM (
+                    SELECT word, plainto_tsquery('russian', lower(word COLLATE "pg_c_utf8"))
+                                 || plainto_tsquery('english', lower(word COLLATE "pg_c_utf8")) AS query
+                    FROM unnest(CAST(:words AS text[])) AS input(word)
+                ) original
+            )
+            SELECT to_jsonb(card) - 'document' FROM (
+                SELECT {CARD_COLUMNS}, rev.card_type, coalesce(rev.tracks, '{{}}') AS tracks,
+                       search.document
+                FROM hub.catalog_cards item {LABEL_JOIN}
+                LEFT JOIN hub.catalog_logistics loc ON loc.card_id = item.id AND loc.version = item.version
+                CROSS JOIN LATERAL (
+                    SELECT CASE WHEN cardinality(CAST(:words AS text[])) = 0 THEN ''::tsvector ELSE
+                        setweight(to_tsvector('russian', lower(item.title COLLATE "pg_c_utf8")), 'A')
+                        || setweight(to_tsvector('english', lower(item.title COLLATE "pg_c_utf8")), 'A')
+                        || setweight(to_tsvector('russian', lower(concat_ws(' ', rev.card_type, loc.venue,
+                            loc.event_format, (
+                                SELECT string_agg(t.name, ' ' ORDER BY t.code) FROM taxonomy.latest t
+                                WHERE t.category = 'track' AND t.code = ANY(rev.tracks)
+                            )) COLLATE "pg_c_utf8")), 'B')
+                        || setweight(to_tsvector('english', lower(concat_ws(' ', rev.card_type, loc.venue,
+                            loc.event_format, (
+                                SELECT string_agg(t.name, ' ' ORDER BY t.code) FROM taxonomy.latest t
+                                WHERE t.category = 'track' AND t.code = ANY(rev.tracks)
+                            )) COLLATE "pg_c_utf8")), 'B') END AS document
+                ) search WHERE {VISIBLE}
             ) card
             WHERE (CAST(:kind AS text) IS NULL OR card.catalog_kind = :kind)
               AND (NOT :favorites OR card.favorite)
@@ -198,15 +238,23 @@ def find_cards(query: SessionQuery, filters: CatalogSearch) -> dict:
               AND (cardinality(CAST(:tracks AS text[])) = 0 OR card.tracks && CAST(:tracks AS text[])
                    OR (cardinality(card.tracks) = 0 AND 'none' = ANY(CAST(:tracks AS text[]))))
               AND NOT EXISTS (
-                  SELECT FROM unnest(CAST(:words AS text[])) AS tokens(word)
-                  WHERE strpos(lower(card.title COLLATE "pg_c_utf8"), lower(word COLLATE "pg_c_utf8")) = 0
+                  SELECT FROM tokens
+                  WHERE strpos(lower(card.title COLLATE "pg_c_utf8"), lower(tokens.word COLLATE "pg_c_utf8")) = 0
+                    AND NOT (card.document @@ tokens.query)
               )
-            ORDER BY CASE card.time_group WHEN 'current' THEN 0 WHEN 'past' THEN 1 ELSE 2 END,
+            ORDER BY CASE WHEN :sort = 'relevance' AND cardinality(CAST(:words AS text[])) > 0 THEN
+                         ts_rank(card.document, (
+                            SELECT coalesce(CAST(string_agg('(' || tokens.query::text || ')', ' & ')
+                                FILTER (WHERE numnode(tokens.query) > 0) AS tsquery), ''::tsquery)
+                            FROM tokens
+                         ), 32) END DESC,
+                     CASE WHEN :sort = 'title' THEN lower(card.title COLLATE "pg_c_utf8") END COLLATE "pg_c_utf8",
+                     CASE card.time_group WHEN 'current' THEN 0 WHEN 'past' THEN 1 ELSE 2 END,
                      CASE WHEN card.time_group = 'current' THEN card.starts_on END,
                      CASE WHEN card.time_group = 'past' THEN card.starts_on END DESC,
                      card.id
         ) AS items FROM ({VIEWER}) viewer
-    """, words=filters.q.split(), **filters.model_dump(exclude={"q"}))
+    """, words=filters.q.split(), synonyms=CATALOG_SYNONYMS, **filters.model_dump(exclude={"q"}))
     result["types"] = list(dict.fromkeys(t for group in CARD_TYPES.values() for t in group))
     result["total"] = len(result["items"])
     return result

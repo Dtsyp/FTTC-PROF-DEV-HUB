@@ -1,5 +1,6 @@
 .discovery { padding: 18px 20px; display: grid; gap: 14px; }
-.discovery-fields { display: grid; grid-template-columns: minmax(0,1.45fr) repeat(2, minmax(0,1fr)); gap: 14px; }
+.discovery-fields { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 14px; }
+.discovery-fields .search-title { grid-column: span 2; }
 .discovery-fields > * { min-width: 0; }
 .discovery .facet { display: grid; align-content: start; gap: .4rem; font-size: .875rem; font-weight: 550; }
 .discovery .ant-select, .discovery input { width: 100%; min-width: 0; }
@@ -11,7 +12,7 @@
 .active-filters .ant-btn { padding: 0; height: 30px; }
 @media (max-width: 1040px) {
   .discovery-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .discovery .search-title, .discovery .date-group { grid-column: 1 / -1; }
+  .discovery .search-title { grid-column: 1 / -1; }
 }
 @media (max-width: 600px) {
   .discovery { padding: 14px; }

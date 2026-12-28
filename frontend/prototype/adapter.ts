@@ -1,6 +1,7 @@
 // Loaded exclusively by the offline entry point. Unsupported paths never fall back to XHR.
 import { AxiosError, type AxiosAdapter } from 'axios';
 import kinds from '../../app/achievement_types.json';
+import catalogSynonyms from '../../app/catalog_synonyms.json';
 import { http } from '../src/session';
 import type { components } from '../src/schema';
 import {
@@ -35,10 +36,11 @@ function detail(plan: Plan, actor: string): Plan {
 }
 
 // The standalone demo has no FastAPI. Mirror the search endpoint only in this adapter.
-function searchCards(items: Schema['CatalogCard'][], filters: Schema['CatalogSearch']) {
+function searchCards(items: Schema['CatalogCard'][], filters: Schema['CatalogSearch'], names: Record<string,string>) {
   const { kind, favorites, dates, starts_on, ends_on, types = [], tracks = [], q } = filters;
   const words = q.toLocaleLowerCase('ru').split(/\s+/).filter(Boolean);
-  return items.filter(card => {
+  const variants = words.map(word => catalogSynonyms.find(group => group.includes(word)) ?? [word]);
+  const found = items.filter(card => {
     if (kind && card.catalog_kind !== kind) return false;
     if (favorites && !card.favorite) return false;
     if (dates && card.time_group !== dates) return false;
@@ -47,9 +49,13 @@ function searchCards(items: Schema['CatalogCard'][], filters: Schema['CatalogSea
     if (types.length && !types.includes(card.card_type ?? 'none')) return false;
     const labels = card.tracks.length ? card.tracks : ['none'];
     if (tracks.length && !labels.some(code => tracks.includes(code))) return false;
-    const title = card.title.toLocaleLowerCase('ru');
-    return words.every(word => title.includes(word));
+    const text = [card.title, card.card_type, ...card.tracks.map(code => names[code] ?? '')].join(' ').toLocaleLowerCase('ru');
+    return variants.every(group => group.some(word => text.includes(word)));
   });
+  const score = (card: Schema['CatalogCard']) => variants.filter(group =>
+    group.some(word => card.title.toLocaleLowerCase('ru').includes(word))).length;
+  return found.sort((a,b) => (filters.sort === 'title' ? a.title.localeCompare(b.title,'ru')
+    : filters.sort === 'relevance' ? score(b)-score(a) : 0) || items.indexOf(a)-items.indexOf(b));
 }
 
 function adapterFor(role: Role): AxiosAdapter {
@@ -198,7 +204,7 @@ function adapterFor(role: Role): AxiosAdapter {
       const types = ['Курс', 'Стажировка', 'Проект', 'Грант', 'Мероприятие', 'Конференция', 'Семинар', 'Вебинар', 'Другое'];
       if ((read && !id) || (method === 'post' && id === 'search')) {
         const visibleCards = cards.filter(c => c.published).map(view);
-        const items = read ? visibleCards : searchCards(visibleCards, fields);
+        const items = read ? visibleCards : searchCards(visibleCards, fields, track_names);
         return reply({ ...list(items), can_edit: false, types, track_names });
       }
       const card = cards.find(c => c.id === id);
