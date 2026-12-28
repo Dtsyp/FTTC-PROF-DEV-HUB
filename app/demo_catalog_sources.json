@@ -1,0 +1,121 @@
+[
+  {
+    "id": "edea916c-e37f-421c-9bf4-6602f966c7a8",
+    "fields": {
+      "title": "XII Международная конференция «Язык и действительность. Научные чтения на кафедре романских языков им. В. Г. Гака»",
+      "catalog_kind": "external",
+      "starts_on": "2027-03-22",
+      "ends_on": "2027-03-26",
+      "source_url": "https://mpgu.su/anonsyi/mezhdunarodnaya-konferencziya-dejstvitelnost/",
+      "card_type": "Конференция",
+      "tracks": [
+        "learning"
+      ],
+      "venue": "Онлайн; подключение уточняется у организатора",
+      "event_format": "Дистанционный",
+      "registration_until": "2027-01-30"
+    }
+  },
+  {
+    "id": "523a01e8-5622-4cee-86d0-804ab48ea46b",
+    "fields": {
+      "title": "LV Международная научная филологическая конференция имени Людмилы Алексеевны Вербицкой",
+      "catalog_kind": "external",
+      "starts_on": "2027-03-23",
+      "ends_on": "2027-03-29",
+      "source_url": "https://conference-spbu.ru/conference/57/",
+      "card_type": "Конференция",
+      "tracks": [
+        "learning"
+      ],
+      "venue": "СПбГУ, Санкт-Петербург; конкретная площадка уточняется",
+      "event_format": "Очное участие упомянуто в объявлении; остальные варианты уточняются",
+      "registration_until": null
+    }
+  },
+  {
+    "id": "7dd49bab-47c1-4498-86be-9fbab6d1681d",
+    "fields": {
+      "title": "III Международная научно-практическая конференция «Филология будущего, которое мы создаем: тенденции, смыслы, приоритеты»",
+      "catalog_kind": "external",
+      "starts_on": "2027-03-25",
+      "ends_on": null,
+      "source_url": "https://mi.university/mezhdunarodnoy-nauchno-prakticheskoy-konferentsi",
+      "card_type": "Конференция",
+      "tracks": [
+        "learning"
+      ],
+      "venue": "Московский международный университет, Москва; аудиторию уточнить",
+      "event_format": null,
+      "registration_until": "2027-03-01"
+    }
+  },
+  {
+    "id": "f7cf6121-d79a-475b-a127-85ec8d03ceab",
+    "fields": {
+      "title": "Международная научно-практическая конференция «Иностранный язык в сфере профессиональной коммуникации»",
+      "catalog_kind": "external",
+      "starts_on": "2027-03-25",
+      "ends_on": null,
+      "source_url": "https://ulstu.ru/news/18489/",
+      "card_type": "Конференция",
+      "tracks": [
+        "learning"
+      ],
+      "venue": "Ульяновск; конкретная площадка уточняется",
+      "event_format": "Очно-заочный",
+      "registration_until": null
+    }
+  },
+  {
+    "id": "468f4245-5ab8-4c27-99cf-40aa9803a579",
+    "fields": {
+      "title": "Онлайн-курс от замысла до воплощения (в любое время)",
+      "catalog_kind": "internal",
+      "starts_on": null,
+      "ends_on": null,
+      "source_url": "https://team.itmo.ru/online_course_creating",
+      "card_type": "Курс",
+      "tracks": [
+        "learning"
+      ],
+      "venue": null,
+      "event_format": "Асинхронный онлайн-курс",
+      "registration_until": null
+    }
+  },
+  {
+    "id": "b9865c1c-e097-4521-8e2e-c765b6256b8b",
+    "fields": {
+      "title": "Личная эффективность преподавателя: как найти свой уникальный стиль и не выгореть (в любое время)",
+      "catalog_kind": "internal",
+      "starts_on": null,
+      "ends_on": null,
+      "source_url": "https://team.itmo.ru/course-personal-effectiveness-of-the-teacher",
+      "card_type": "Курс",
+      "tracks": [
+        "learning"
+      ],
+      "venue": null,
+      "event_format": "Асинхронный онлайн-курс",
+      "registration_until": null
+    }
+  },
+  {
+    "id": "ce019ce1-80dc-4da6-aa1b-f402ecff7bcf",
+    "fields": {
+      "title": "Активное обучение — асинхронный курс ИТМО (в любое время)",
+      "catalog_kind": "internal",
+      "starts_on": null,
+      "ends_on": null,
+      "source_url": "https://team.itmo.ru/active_learning",
+      "card_type": "Курс",
+      "tracks": [
+        "learning"
+      ],
+      "venue": "Онлайн; порядок доступа к материалам уточняется после регистрации",
+      "event_format": "Асинхронный онлайн-курс",
+      "registration_until": null
+    }
+  }
+]
