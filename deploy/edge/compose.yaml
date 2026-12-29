@@ -1,4 +1,4 @@
-# Shared reverse proxy in front of the prod and dev stands. Recreated by release.sh on every prod
+# Shared reverse proxy in front of the prod and dev stands. Recreated by fttc-deploy on every prod
 # release, so dev deploys from pull requests never change what serves prod.
 name: fttc-edge
 
@@ -24,7 +24,7 @@ networks:
     external: true
     name: fttc-edge
 
-# Created by release.sh; the names keep certificates issued before the proxy moved out of the prod stack.
+# Created by fttc-deploy; the names keep certificates issued before the proxy moved out of the prod stack.
 volumes:
   caddy_data:
     external: true

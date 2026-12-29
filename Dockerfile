@@ -4,8 +4,8 @@ WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
-# The client shares the achievement type list with the server.
-COPY app/achievement_types.json ../app/
+# The client imports shared dictionaries (achievement types, catalog synonyms) from app/*.json.
+COPY app/*.json ../app/
 # vite writes the cabinet to ../app/static/catalogs
 RUN npm run build
 

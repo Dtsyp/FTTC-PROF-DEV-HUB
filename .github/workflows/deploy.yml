@@ -1,8 +1,11 @@
 name: Deploy
 
-# dev: every pull request from this repository is deployed to the dev stand; the latest push wins.
-# prod: the "Run workflow" button on main, after the browser and database checks pass.
-# Each GitHub environment holds its own SSH key; the prod environment accepts only the main branch.
+# dev: a pull request from this repository is deployed to the dev stand after a reviewer approves
+# the run in the dev environment; the latest approved run wins.
+# prod: the "Run workflow" button on main, after the browser, database and image checks pass.
+# Jobs do not run repository code: they ask the VM to release a SHA. The VM fetches it from GitHub
+# and accepts only the tip of main for prod (or an earlier prod release) and a branch tip for dev,
+# see deploy/server/fttc-deploy. Each environment holds an SSH key bound to its stand.
 on:
   pull_request:
     types: [opened, synchronize, reopened]
@@ -17,27 +20,25 @@ jobs:
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # dev shares the VM with prod, so the environment must require a reviewer (docs/deploy.md).
     environment:
       name: dev
       url: ${{ vars.FTTC_SITE_URL }}
     concurrency:
       group: fttc-deploy-dev
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          persist-credentials: false
-      - name: Deploy the pull request head to dev
+      - name: Release the pull request head on dev
         env:
           SSH_KEY: ${{ secrets.FTTC_DEPLOY_SSH_KEY }}
           KNOWN_HOSTS: ${{ vars.FTTC_DEPLOY_KNOWN_HOSTS }}
           TARGET: ${{ vars.FTTC_DEPLOY_TARGET }}
+          SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           install -m 0700 -d ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
           chmod 0600 ~/.ssh/id_ed25519
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
-          bash deploy/deploy.sh dev "$TARGET" HEAD
+          ssh "$TARGET" release "$SHA"
 
   main-only:
     if: github.event_name == 'workflow_dispatch'
@@ -55,9 +56,12 @@ jobs:
   database:
     needs: main-only
     uses: ./.github/workflows/database.yml
+  image:
+    needs: main-only
+    uses: ./.github/workflows/image.yml
 
   prod:
-    needs: [browser, database]
+    needs: [browser, database, image]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment:
@@ -66,18 +70,15 @@ jobs:
     concurrency:
       group: fttc-deploy-prod
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - name: Deploy main to prod
+      - name: Release main on prod
         env:
           SSH_KEY: ${{ secrets.FTTC_DEPLOY_SSH_KEY }}
           KNOWN_HOSTS: ${{ vars.FTTC_DEPLOY_KNOWN_HOSTS }}
           TARGET: ${{ vars.FTTC_DEPLOY_TARGET }}
+          SHA: ${{ github.sha }}
         run: |
           install -m 0700 -d ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
           chmod 0600 ~/.ssh/id_ed25519
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
-          bash deploy/deploy.sh prod "$TARGET" HEAD
+          ssh "$TARGET" release "$SHA"

@@ -1,12 +1,12 @@
 # One stand on the ITMO VM: prod (project fttc in /opt/fttc) or dev (project fttc-dev in /opt/fttc-dev).
-# Started by deploy/release.sh; the shared proxy in deploy/edge reaches the app as <stand>-app.
+# Started by deploy/server/fttc-deploy; the shared proxy in deploy/edge reaches the app as <stand>-app.
 name: fttc
 
 x-db-env: &db-env
   FTTC_DB_HOST: db
   FTTC_DB_PORT: "5432"
   FTTC_DB_NAME: ${FTTC_DB_NAME:?missing database name}
-  # The app requires verify-full TLS for any host but localhost; release.sh issues the stand's own CA.
+  # The app requires verify-full TLS for any host but localhost; fttc-deploy issues the stand's own CA.
   FTTC_DB_CA: /tls/ca.crt
 
 services:
@@ -40,7 +40,9 @@ services:
 
   migrate:
     build: ..
-    image: fttc-app:${FTTC_STAND:-prod}
+    # Each release gets its own tag, so a rollback finds the previous image. fttc-deploy also
+    # tags the current release as fttc-app:<stand> for the manual commands in docs/deploy.md.
+    image: fttc-app:${FTTC_RELEASE:-${FTTC_STAND:-prod}}
     environment:
       <<: *db-env
       FTTC_MIGRATOR_PASSWORD: ${FTTC_MIGRATOR_PASSWORD:?missing migrator password}
@@ -53,7 +55,7 @@ services:
 
   app:
     # Built once by migrate: two builds of one tag can collide in the containerd image store.
-    image: fttc-app:${FTTC_STAND:-prod}
+    image: fttc-app:${FTTC_RELEASE:-${FTTC_STAND:-prod}}
     pull_policy: never
     restart: unless-stopped
     environment:
