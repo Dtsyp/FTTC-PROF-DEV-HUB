@@ -1,0 +1,39 @@
+name: Server image
+
+# Builds the Dockerfile the stands run, so a change in app/ or frontend/ that breaks the image
+# shows up in the pull request instead of during a release on the VM.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  # Deploy runs the same check before a prod release.
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: Server image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Build the image
+        run: docker build --tag fttc-app:check .
+      - name: Validate the stand and proxy Compose files
+        env:
+          FTTC_DB_NAME: fttc
+          FTTC_ADMIN_PASSWORD: check
+          FTTC_MIGRATOR_PASSWORD: check
+          FTTC_APP_PASSWORD: check
+          FTTC_SITE_ADDRESS: fttc.example.org
+          FTTC_DEV_SITE_ADDRESS: dev.fttc.example.org
+        run: |
+          docker compose -f deploy/compose.yaml config --quiet
+          docker compose -f deploy/edge/compose.yaml config --quiet
+      - name: Check the deploy scripts
+        run: bash -n deploy/server/fttc-deploy deploy/deploy.sh deploy/bootstrap.sh deploy/backup.sh deploy/app/start.sh

@@ -1,0 +1,89 @@
+name: Deploy
+
+# dev: a pull request from this repository is deployed to the dev stand after a reviewer approves
+# the run in the dev environment; the latest approved run wins.
+# prod: the "Run workflow" button on main, after the browser, database and image checks pass.
+# Jobs do not run repository code: they ask the VM to release a SHA. The VM fetches it from GitHub
+# and accepts only the tip of main for prod (or an earlier prod release) and a branch tip for dev,
+# see deploy/server/fttc-deploy. Each environment holds an SSH key bound to its stand.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dev:
+    # Pull requests from forks get no secrets and never reach the VM.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # dev shares the VM with prod, so the environment must require a reviewer (docs/deploy.md).
+    environment:
+      name: dev
+      url: ${{ vars.FTTC_SITE_URL }}
+    concurrency:
+      group: fttc-deploy-dev
+    steps:
+      - name: Release the pull request head on dev
+        env:
+          SSH_KEY: ${{ secrets.FTTC_DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.FTTC_DEPLOY_KNOWN_HOSTS }}
+          TARGET: ${{ vars.FTTC_DEPLOY_TARGET }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # Until the dev environment is set up, a pull request is not deployed and stays green.
+          if [ -z "$SSH_KEY" ] || [ -z "$TARGET" ]; then
+            echo "::notice::dev stand is not configured, see docs/deploy.md"
+            exit 0
+          fi
+          install -m 0700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 0600 ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh "$TARGET" release "$SHA"
+
+  main-only:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refuse prod deploys from other branches
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::prod is deployed only from main, got $GITHUB_REF"
+            exit 1
+          fi
+  browser:
+    needs: main-only
+    uses: ./.github/workflows/local-web-app.yml
+  database:
+    needs: main-only
+    uses: ./.github/workflows/database.yml
+  image:
+    needs: main-only
+    uses: ./.github/workflows/image.yml
+
+  prod:
+    needs: [browser, database, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: prod
+      url: ${{ vars.FTTC_SITE_URL }}
+    concurrency:
+      group: fttc-deploy-prod
+    steps:
+      - name: Release main on prod
+        env:
+          SSH_KEY: ${{ secrets.FTTC_DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.FTTC_DEPLOY_KNOWN_HOSTS }}
+          TARGET: ${{ vars.FTTC_DEPLOY_TARGET }}
+          SHA: ${{ github.sha }}
+        run: |
+          install -m 0700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 0600 ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh "$TARGET" release "$SHA"

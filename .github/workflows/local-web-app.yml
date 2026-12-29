@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Deploy runs the same checks before a prod release.
+  workflow_call:
 
 permissions:
   contents: read

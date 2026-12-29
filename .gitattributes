@@ -1,0 +1,3 @@
+*.sh text eol=lf
+deploy/edge/Caddyfile text eol=lf
+deploy/server/fttc-deploy text eol=lf
