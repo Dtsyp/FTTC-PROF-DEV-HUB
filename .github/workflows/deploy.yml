@@ -34,6 +34,11 @@ jobs:
           TARGET: ${{ vars.FTTC_DEPLOY_TARGET }}
           SHA: ${{ github.event.pull_request.head.sha }}
         run: |
+          # Until the dev environment is set up, a pull request is not deployed and stays green.
+          if [ -z "$SSH_KEY" ] || [ -z "$TARGET" ]; then
+            echo "::notice::dev stand is not configured, see docs/deploy.md"
+            exit 0
+          fi
           install -m 0700 -d ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
           chmod 0600 ~/.ssh/id_ed25519

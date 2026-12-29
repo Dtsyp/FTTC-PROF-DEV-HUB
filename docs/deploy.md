@@ -105,7 +105,7 @@ $c run --rm migrate python -m app.accounts create teacher01 --name "Анна И�
    command="/usr/local/lib/fttc/fttc-deploy prod",restrict ssh-ed25519 AAAA… fttc-deploy-prod
    ```
 
-2. Settings → Environments → **dev**: обязательно **Required reviewers** — участники, которые смотрят код PR перед выкладкой. Секрет `FTTC_DEPLOY_SSH_KEY` с закрытым ключом `fttc-deploy-dev`, переменная `FTTC_SITE_URL`, например `https://dev.<домен>`. Без Required reviewers ключ dev в окружение не добавлять, причина — в ограничении доверия ниже.
+2. Settings → Environments → **dev**: обязательно **Required reviewers** — участники, которые смотрят код PR перед выкладкой. Секрет `FTTC_DEPLOY_SSH_KEY` с закрытым ключом `fttc-deploy-dev`, переменная `FTTC_SITE_URL`, например `https://dev.<домен>`. Без Required reviewers ключ dev в окружение не добавлять, причина — в ограничении доверия ниже. Пока ключа и `FTTC_DEPLOY_TARGET` нет, задача `dev` в PR завершается успешно с пометкой «dev stand is not configured» и ничего не выкладывает.
 3. Settings → Environments → **prod**: Deployment branches — Selected branches, только `main`. Секрет `FTTC_DEPLOY_SSH_KEY` с закрытым ключом `fttc-deploy-prod`, переменная `FTTC_SITE_URL`. По желанию — Required reviewers, чтобы выкладку prod подтверждал второй человек.
 4. Settings → Secrets and variables → Actions → Variables на уровне репозитория: `FTTC_DEPLOY_TARGET` — `<user>@<host>`, `FTTC_DEPLOY_KNOWN_HOSTS` — вывод `ssh-keyscan -t ed25519 <host>`, сверенный с отпечатком ключа на ВМ.
 5. Удалить закрытые ключи с локальной машины.
